@@ -1,0 +1,259 @@
+@import "tailwindcss";
+
+@source "..";
+
+/* 由 public/appearance.js 在首屏绘制前设置 */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* 鼠标操作的大屏，控件可以缩小；其余情况控件高度保持 44px、输入框字号保持 16px */
+@custom-variant compact (@media (min-width: 64rem) and (pointer: fine));
+
+/* 手机竖屏或横屏，弹窗铺满屏幕 */
+@custom-variant sheet {
+  @media (max-width: 39.99rem), (max-height: 31.25rem) {
+    @slot;
+  }
+}
+
+@theme inline {
+  --font-heading: var(--font-sans);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.5 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.505 0.213 27.518);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.64 0 0);
+  --ring: oklch(0.55 0.2 260);
+  --chart-1: #257de0;
+  --chart-2: #f47230;
+  --chart-3: #00b894;
+  --chart-4: #f2a600;
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 40%);
+  --ring: oklch(0.7 0.15 255);
+  --chart-1: #338ced;
+  --chart-2: #e76624;
+  --chart-3: #00a888;
+  --chart-4: #d28e05;
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+}
+
+/* 主题色由站点配置决定，只改强调色；图表与状态颜色不随主题变化。
+   data-theme 也可以写在页面中的某个元素上，用于预览 */
+[data-theme="blue"] {
+  --primary: oklch(0.5 0.18 257);
+  --ring: oklch(0.55 0.2 257);
+}
+[data-theme="blue"]:is(.dark, .dark *) {
+  --primary: oklch(0.76 0.12 252);
+  --primary-foreground: oklch(0.205 0.04 257);
+  --ring: oklch(0.7 0.15 255);
+}
+[data-theme="darkblue"] {
+  --primary: oklch(0.42 0.13 262);
+  --ring: oklch(0.55 0.17 262);
+}
+[data-theme="darkblue"]:is(.dark, .dark *) {
+  --primary: oklch(0.78 0.1 262);
+  --primary-foreground: oklch(0.205 0.04 262);
+  --ring: oklch(0.7 0.13 262);
+}
+[data-theme="green"] {
+  --primary: oklch(0.46 0.1 160);
+  --ring: oklch(0.55 0.13 160);
+}
+[data-theme="green"]:is(.dark, .dark *) {
+  --primary: oklch(0.8 0.13 160);
+  --primary-foreground: oklch(0.205 0.04 160);
+  --ring: oklch(0.7 0.13 160);
+}
+[data-theme="black"] {
+  --primary: oklch(0 0 0);
+  --ring: oklch(0.45 0 0);
+}
+[data-theme="black"]:is(.dark, .dark *) {
+  --background: oklch(0 0 0);
+  --card: oklch(0.16 0 0);
+  --popover: oklch(0.16 0 0);
+  --sidebar: oklch(0.12 0 0);
+  --primary: oklch(1 0 0);
+  --primary-foreground: oklch(0 0 0);
+  --ring: oklch(0.75 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+  button:not(:disabled),
+  select,
+  summary {
+    cursor: pointer;
+  }
+}
+
+/* Markdown 正文。标签由用户内容决定，无法逐个加类名 */
+@layer components {
+  .markdown {
+    @apply text-sm leading-relaxed wrap-anywhere;
+
+    > :first-child {
+      @apply mt-0;
+    }
+    > :last-child {
+      @apply mb-0;
+    }
+    :is(h1, h2, h3, h4, h5, h6) {
+      @apply mt-5 mb-2 scroll-mt-20 font-semibold;
+    }
+    h1 {
+      @apply text-xl;
+    }
+    h2 {
+      @apply text-lg;
+    }
+    h3 {
+      @apply text-base;
+    }
+    :is(p, ul, ol, blockquote, table, details) {
+      @apply my-3;
+    }
+    :is(ul, ol) {
+      @apply ps-6;
+    }
+    ul {
+      @apply list-disc;
+    }
+    ol {
+      @apply list-decimal;
+    }
+    li {
+      @apply my-1;
+    }
+    li:has(> input, > p > input) {
+      @apply -ms-6 list-none;
+    }
+    input {
+      @apply me-1 size-4 align-text-bottom accent-primary;
+    }
+    a {
+      @apply text-primary underline underline-offset-4;
+    }
+    img {
+      @apply inline-block h-auto max-w-full rounded-lg;
+    }
+    blockquote {
+      @apply border-s-4 ps-4 text-muted-foreground;
+    }
+    hr {
+      @apply my-5;
+    }
+    code {
+      @apply rounded bg-muted px-1 py-0.5 font-mono;
+    }
+    pre {
+      @apply relative my-3 rounded-lg bg-muted p-3 pe-14 whitespace-pre-wrap;
+    }
+    pre code {
+      @apply p-0;
+    }
+    table {
+      @apply block w-full overflow-x-auto;
+    }
+    :is(th, td) {
+      @apply border px-3 py-1.5 text-start;
+    }
+    th {
+      @apply bg-muted font-medium;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

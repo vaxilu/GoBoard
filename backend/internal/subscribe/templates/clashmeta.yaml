@@ -1,0 +1,77 @@
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: warning
+ipv6: true
+unified-delay: true
+tcp-concurrent: true
+profile:
+  store-selected: true
+dns:
+  enable: true
+  ipv6: true
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+  nameserver:
+    - https://223.5.5.5/dns-query
+    - https://1.12.12.12/dns-query
+  proxy-server-nameserver:
+    - https://223.5.5.5/dns-query
+proxy-groups:
+  - name: 节点选择
+    type: select
+    proxies: [自动选择, 故障转移, "{{nodes}}", DIRECT]
+  - name: 自动选择
+    type: url-test
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    tolerance: 50
+    proxies: ["{{nodes}}"]
+  - name: 故障转移
+    type: fallback
+    url: http://www.gstatic.com/generate_204
+    interval: 300
+    proxies: ["{{nodes}}"]
+  - name: AI 服务
+    type: select
+    proxies: [节点选择, 自动选择, "{{nodes}}"]
+  - name: 流媒体
+    type: select
+    proxies: [节点选择, 自动选择, "{{nodes}}"]
+  - name: Telegram
+    type: select
+    proxies: [节点选择, 自动选择, "{{nodes}}"]
+  - name: 其他网站
+    type: select
+    proxies: [节点选择, 自动选择, DIRECT]
+rules:
+  - DOMAIN,{{subscribe_host}},DIRECT
+  - GEOSITE,private,DIRECT
+  - GEOIP,private,DIRECT,no-resolve
+  - DOMAIN-SUFFIX,openai.com,AI 服务
+  - DOMAIN-SUFFIX,chatgpt.com,AI 服务
+  - DOMAIN-SUFFIX,oaistatic.com,AI 服务
+  - DOMAIN-SUFFIX,oaiusercontent.com,AI 服务
+  - DOMAIN-SUFFIX,anthropic.com,AI 服务
+  - DOMAIN-SUFFIX,claude.ai,AI 服务
+  - DOMAIN-SUFFIX,gemini.google.com,AI 服务
+  - DOMAIN-SUFFIX,perplexity.ai,AI 服务
+  - GEOSITE,youtube,流媒体
+  - GEOSITE,netflix,流媒体
+  - GEOSITE,disney,流媒体
+  - GEOSITE,spotify,流媒体
+  - GEOSITE,twitch,流媒体
+  - GEOSITE,tiktok,流媒体
+  - GEOSITE,telegram,Telegram
+  - GEOIP,telegram,Telegram,no-resolve
+  - GEOSITE,cn,DIRECT
+  - GEOIP,CN,DIRECT
+  - MATCH,其他网站

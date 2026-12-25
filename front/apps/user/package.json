@@ -1,0 +1,31 @@
+{
+  "name": "@goboard/user",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "typecheck": "tsc",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.10.0",
+    "@goboard/shared": "workspace:*",
+    "lucide-react": "catalog:",
+    "qrcode.react": "^4.2.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-i18next": "^18.0.4",
+    "react-router": "catalog:"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "catalog:",
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "@vitejs/plugin-react": "catalog:",
+    "tailwindcss": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  }
+}

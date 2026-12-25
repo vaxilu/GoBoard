@@ -1,0 +1,16 @@
+[Unit]
+Description=GoBoard
+After=network-online.target mysql.service
+Wants=network-online.target
+
+[Service]
+User=goboard
+EnvironmentFile=/etc/goboard/goboard.env
+ExecStart=/usr/local/goboard/goboard
+Restart=on-failure
+RestartSec=5
+# 停止时等待执行中的任务
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target
