@@ -34,26 +34,20 @@ const code = {
   spellCheck: false,
 }
 
-// 对接 soga 所需的配置内容与安装命令，节点与机器共用
+// 对接 soga 所需的配置内容与安装命令
 export function SogaIntegration({
   siteUrl,
   apiKey,
-  configPath,
   configToken,
   target,
   usesTls,
-  resetKeyDescription,
-  onResetKey,
   onResetConfigToken,
 }: {
   siteUrl: string
   apiKey: string
-  configPath: "nodes" | "machines"
   configToken: string
   target: SogaParam[]
   usesTls: boolean
-  resetKeyDescription: string
-  onResetKey: () => Promise<void>
   onResetConfigToken: () => Promise<void>
 }) {
   const [url, setUrl] = useState(`${siteUrl || window.location.origin}/soga/`)
@@ -69,12 +63,11 @@ export function SogaIntegration({
   // 开始填写后才显示错误
   const [touched, setTouched] = useState(false)
   const [visible, setVisible] = useState(false)
-  const [confirming, setConfirming] = useState<"key" | "config">()
+  const [confirming, setConfirming] = useState(false)
 
   const config = SogaConfig.forTarget({
     panelUrl: url,
     key: apiKey,
-    configPath,
     configToken,
     target,
   })
@@ -177,36 +170,21 @@ export function SogaIntegration({
           {visible ? <EyeOff /> : <Eye />}
           {visible ? t("隐藏密钥") : t("显示密钥")}
         </Button>
-        <Button variant="destructive" onClick={() => setConfirming("key")}>
-          {t("重置密钥")}
-        </Button>
-        <Button variant="destructive" onClick={() => setConfirming("config")}>
+        <Button variant="destructive" onClick={() => setConfirming(true)}>
           {t("重置规则地址")}
         </Button>
       </div>
-      {confirming === "key" && (
-        <ConfirmDialog
-          title={t("重置对接密钥？")}
-          description={resetKeyDescription}
-          confirmLabel={t("重置")}
-          onClose={() => setConfirming(undefined)}
-          onConfirm={async () => {
-            await onResetKey()
-            setConfirming(undefined)
-          }}
-        />
-      )}
-      {confirming === "config" && (
+      {confirming && (
         <ConfirmDialog
           title={t("重置规则地址？")}
           description={t(
             "旧地址立即失效，在 soga 上更新配置前，路由与 DNS 规则不再更新。"
           )}
           confirmLabel={t("重置")}
-          onClose={() => setConfirming(undefined)}
+          onClose={() => setConfirming(false)}
           onConfirm={async () => {
             await onResetConfigToken()
-            setConfirming(undefined)
+            setConfirming(false)
           }}
         />
       )}

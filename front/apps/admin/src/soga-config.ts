@@ -47,23 +47,21 @@ export class SogaConfig {
     this.params = params
   }
 
-  // panelUrl 形如 https://www.example.com/soga/，target 是节点或机器各自的参数
+  // panelUrl 形如 https://www.example.com/soga/，target 是指定节点的参数
   static forTarget({
     panelUrl,
     key,
-    configPath,
     configToken,
     target,
   }: {
     panelUrl: string
     key: string
-    configPath: "nodes" | "machines"
     configToken: string
     target: SogaParam[]
   }): SogaConfig {
     const base = `${panelUrl.trim().replace(/\/*$/, "/")}`
     const file = (name: string) =>
-      `${base}config/${configPath}/${configToken}/${name}`
+      `${base}config/nodes/${configToken}/${name}`
     return new SogaConfig([
       { key: "type", value: "soga-v1" },
       { key: "api", value: "webapi" },

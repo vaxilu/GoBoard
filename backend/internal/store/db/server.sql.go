@@ -7,7 +7,6 @@ package db
 
 import (
 	"context"
-	"database/sql"
 	"strings"
 	"time"
 
@@ -95,9 +94,9 @@ func (q *Queries) ClearServersUsage(ctx context.Context, ids []int64) error {
 
 const createServer = `-- name: CreateServer :execlastid
 INSERT INTO server (node_id, parent_id, name, protocol, host, port, rate_percent, rate_ranges, speed_limit, sort, visible,
-                    enabled, tags, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, api_key, config, client,
-                    machine_id, config_token)
-VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    enabled, tags, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, config, client,
+                    config_token)
+VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 `
 
 type CreateServerParams struct {
@@ -118,10 +117,8 @@ type CreateServerParams struct {
 	StopOnLimit     bool
 	TrafficResetDay *int32
 	TrafficResetAt  *time.Time
-	ApiKey          string
 	Config          node.Config
 	Client          node.Client
-	MachineID       *int64
 	ConfigToken     string
 }
 
@@ -144,10 +141,8 @@ func (q *Queries) CreateServer(ctx context.Context, arg CreateServerParams) (int
 		arg.StopOnLimit,
 		arg.TrafficResetDay,
 		arg.TrafficResetAt,
-		arg.ApiKey,
 		arg.Config,
 		arg.Client,
-		arg.MachineID,
 		arg.ConfigToken,
 	)
 	if err != nil {
@@ -271,7 +266,7 @@ func (q *Queries) ListServerGroups(ctx context.Context) ([]ServerGroupMember, er
 }
 
 const listServers = `-- name: ListServers :many
-SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, api_key, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, machine_id, config_token FROM server ORDER BY sort, id
+SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, config_token FROM server ORDER BY sort, id
 `
 
 func (q *Queries) ListServers(ctx context.Context) ([]Server, error) {
@@ -294,7 +289,6 @@ func (q *Queries) ListServers(ctx context.Context) ([]Server, error) {
 			&i.Sort,
 			&i.Visible,
 			&i.Enabled,
-			&i.ApiKey,
 			&i.Config,
 			&i.Client,
 			&i.CreatedAt,
@@ -309,7 +303,6 @@ func (q *Queries) ListServers(ctx context.Context) ([]Server, error) {
 			&i.StopOnLimit,
 			&i.TrafficResetDay,
 			&i.TrafficResetAt,
-			&i.MachineID,
 			&i.ConfigToken,
 		); err != nil {
 			return nil, err
@@ -363,7 +356,7 @@ func (q *Queries) LockServerIDs(ctx context.Context) ([]int64, error) {
 }
 
 const lockServers = `-- name: LockServers :many
-SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, api_key, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, machine_id, config_token FROM server WHERE id IN (/*SLICE:ids*/?) ORDER BY id FOR UPDATE
+SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, config_token FROM server WHERE id IN (/*SLICE:ids*/?) ORDER BY id FOR UPDATE
 `
 
 func (q *Queries) LockServers(ctx context.Context, ids []int64) ([]Server, error) {
@@ -396,7 +389,6 @@ func (q *Queries) LockServers(ctx context.Context, ids []int64) ([]Server, error
 			&i.Sort,
 			&i.Visible,
 			&i.Enabled,
-			&i.ApiKey,
 			&i.Config,
 			&i.Client,
 			&i.CreatedAt,
@@ -411,7 +403,6 @@ func (q *Queries) LockServers(ctx context.Context, ids []int64) ([]Server, error
 			&i.StopOnLimit,
 			&i.TrafficResetDay,
 			&i.TrafficResetAt,
-			&i.MachineID,
 			&i.ConfigToken,
 		); err != nil {
 			return nil, err
@@ -444,6 +435,18 @@ func (q *Queries) NextServer(ctx context.Context) (NextServerRow, error) {
 	return i, err
 }
 
+const purgeServerLoads = `-- name: PurgeServerLoads :execrows
+DELETE FROM server_load WHERE minute < ? LIMIT 5000
+`
+
+func (q *Queries) PurgeServerLoads(ctx context.Context, minute time.Time) (int64, error) {
+	result, err := q.db.ExecContext(ctx, purgeServerLoads, minute)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
+}
+
 const resetServerUsage = `-- name: ResetServerUsage :exec
 UPDATE server SET upload = 0, download = 0, traffic_reset_at = ?, updated_at = updated_at
 WHERE id = ? AND traffic_reset_day = ? AND traffic_reset_at <= ?
@@ -468,7 +471,7 @@ func (q *Queries) ResetServerUsage(ctx context.Context, arg ResetServerUsagePara
 }
 
 const serverByConfigToken = `-- name: ServerByConfigToken :one
-SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, api_key, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, machine_id, config_token FROM server WHERE config_token = ? AND parent_id IS NULL
+SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, config_token FROM server WHERE config_token = ? AND parent_id IS NULL
 `
 
 func (q *Queries) ServerByConfigToken(ctx context.Context, configToken string) (Server, error) {
@@ -485,7 +488,6 @@ func (q *Queries) ServerByConfigToken(ctx context.Context, configToken string) (
 		&i.Sort,
 		&i.Visible,
 		&i.Enabled,
-		&i.ApiKey,
 		&i.Config,
 		&i.Client,
 		&i.CreatedAt,
@@ -500,14 +502,13 @@ func (q *Queries) ServerByConfigToken(ctx context.Context, configToken string) (
 		&i.StopOnLimit,
 		&i.TrafficResetDay,
 		&i.TrafficResetAt,
-		&i.MachineID,
 		&i.ConfigToken,
 	)
 	return i, err
 }
 
 const serverByID = `-- name: ServerByID :one
-SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, api_key, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, machine_id, config_token FROM server WHERE id = ?
+SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, config_token FROM server WHERE id = ?
 `
 
 func (q *Queries) ServerByID(ctx context.Context, id int64) (Server, error) {
@@ -524,7 +525,6 @@ func (q *Queries) ServerByID(ctx context.Context, id int64) (Server, error) {
 		&i.Sort,
 		&i.Visible,
 		&i.Enabled,
-		&i.ApiKey,
 		&i.Config,
 		&i.Client,
 		&i.CreatedAt,
@@ -539,57 +539,44 @@ func (q *Queries) ServerByID(ctx context.Context, id int64) (Server, error) {
 		&i.StopOnLimit,
 		&i.TrafficResetDay,
 		&i.TrafficResetAt,
-		&i.MachineID,
 		&i.ConfigToken,
 	)
 	return i, err
 }
 
 const serverByNodeID = `-- name: ServerByNodeID :one
-SELECT server.id, server.name, server.protocol, server.host, server.port, server.rate_percent, server.speed_limit, server.sort, server.visible, server.enabled, server.api_key, server.config, server.client, server.created_at, server.updated_at, server.node_id, server.parent_id, server.tags, server.rate_ranges, server.upload, server.download, server.traffic_limit, server.stop_on_limit, server.traffic_reset_day, server.traffic_reset_at, server.machine_id, server.config_token, machine.token AS machine_token
-FROM server
-LEFT JOIN machine ON machine.id = server.machine_id AND machine.enabled
-WHERE server.node_id = ?
+SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, config_token FROM server WHERE node_id = ?
 `
 
-type ServerByNodeIDRow struct {
-	Server       Server
-	MachineToken sql.NullString
-}
-
-// machine_token 是所属机器的令牌，没有机器或机器已停用时为 NULL
-func (q *Queries) ServerByNodeID(ctx context.Context, nodeID *int32) (ServerByNodeIDRow, error) {
+func (q *Queries) ServerByNodeID(ctx context.Context, nodeID *int32) (Server, error) {
 	row := q.db.QueryRowContext(ctx, serverByNodeID, nodeID)
-	var i ServerByNodeIDRow
+	var i Server
 	err := row.Scan(
-		&i.Server.ID,
-		&i.Server.Name,
-		&i.Server.Protocol,
-		&i.Server.Host,
-		&i.Server.Port,
-		&i.Server.RatePercent,
-		&i.Server.SpeedLimit,
-		&i.Server.Sort,
-		&i.Server.Visible,
-		&i.Server.Enabled,
-		&i.Server.ApiKey,
-		&i.Server.Config,
-		&i.Server.Client,
-		&i.Server.CreatedAt,
-		&i.Server.UpdatedAt,
-		&i.Server.NodeID,
-		&i.Server.ParentID,
-		&i.Server.Tags,
-		&i.Server.RateRanges,
-		&i.Server.Upload,
-		&i.Server.Download,
-		&i.Server.TrafficLimit,
-		&i.Server.StopOnLimit,
-		&i.Server.TrafficResetDay,
-		&i.Server.TrafficResetAt,
-		&i.Server.MachineID,
-		&i.Server.ConfigToken,
-		&i.MachineToken,
+		&i.ID,
+		&i.Name,
+		&i.Protocol,
+		&i.Host,
+		&i.Port,
+		&i.RatePercent,
+		&i.SpeedLimit,
+		&i.Sort,
+		&i.Visible,
+		&i.Enabled,
+		&i.Config,
+		&i.Client,
+		&i.CreatedAt,
+		&i.UpdatedAt,
+		&i.NodeID,
+		&i.ParentID,
+		&i.Tags,
+		&i.RateRanges,
+		&i.Upload,
+		&i.Download,
+		&i.TrafficLimit,
+		&i.StopOnLimit,
+		&i.TrafficResetDay,
+		&i.TrafficResetAt,
+		&i.ConfigToken,
 	)
 	return i, err
 }
@@ -649,7 +636,7 @@ func (q *Queries) ServerNames(ctx context.Context) ([]string, error) {
 }
 
 const serversByIDs = `-- name: ServersByIDs :many
-SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, api_key, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, machine_id, config_token FROM server WHERE id IN (/*SLICE:ids*/?)
+SELECT id, name, protocol, host, port, rate_percent, speed_limit, sort, visible, enabled, config, client, created_at, updated_at, node_id, parent_id, tags, rate_ranges, upload, download, traffic_limit, stop_on_limit, traffic_reset_day, traffic_reset_at, config_token FROM server WHERE id IN (/*SLICE:ids*/?)
 `
 
 func (q *Queries) ServersByIDs(ctx context.Context, ids []int64) ([]Server, error) {
@@ -682,7 +669,6 @@ func (q *Queries) ServersByIDs(ctx context.Context, ids []int64) ([]Server, erro
 			&i.Sort,
 			&i.Visible,
 			&i.Enabled,
-			&i.ApiKey,
 			&i.Config,
 			&i.Client,
 			&i.CreatedAt,
@@ -697,7 +683,6 @@ func (q *Queries) ServersByIDs(ctx context.Context, ids []int64) ([]Server, erro
 			&i.StopOnLimit,
 			&i.TrafficResetDay,
 			&i.TrafficResetAt,
-			&i.MachineID,
 			&i.ConfigToken,
 		); err != nil {
 			return nil, err
@@ -746,7 +731,7 @@ func (q *Queries) ServersDueReset(ctx context.Context, now *time.Time) ([]Server
 }
 
 const serversForPlan = `-- name: ServersForPlan :many
-SELECT server.id, server.name, server.protocol, server.host, server.port, server.rate_percent, server.speed_limit, server.sort, server.visible, server.enabled, server.api_key, server.config, server.client, server.created_at, server.updated_at, server.node_id, server.parent_id, server.tags, server.rate_ranges, server.upload, server.download, server.traffic_limit, server.stop_on_limit, server.traffic_reset_day, server.traffic_reset_at, server.machine_id, server.config_token
+SELECT server.id, server.name, server.protocol, server.host, server.port, server.rate_percent, server.speed_limit, server.sort, server.visible, server.enabled, server.config, server.client, server.created_at, server.updated_at, server.node_id, server.parent_id, server.tags, server.rate_ranges, server.upload, server.download, server.traffic_limit, server.stop_on_limit, server.traffic_reset_day, server.traffic_reset_at, server.config_token
 FROM server
 JOIN server_group_member m ON m.server_id = server.id
 JOIN plan ON plan.group_id = m.group_id
@@ -779,7 +764,6 @@ func (q *Queries) ServersForPlan(ctx context.Context, id int64) ([]Server, error
 			&i.Sort,
 			&i.Visible,
 			&i.Enabled,
-			&i.ApiKey,
 			&i.Config,
 			&i.Client,
 			&i.CreatedAt,
@@ -794,7 +778,6 @@ func (q *Queries) ServersForPlan(ctx context.Context, id int64) ([]Server, error
 			&i.StopOnLimit,
 			&i.TrafficResetDay,
 			&i.TrafficResetAt,
-			&i.MachineID,
 			&i.ConfigToken,
 		); err != nil {
 			return nil, err
@@ -862,7 +845,7 @@ const updateServer = `-- name: UpdateServer :exec
 UPDATE server
 SET node_id = ?, parent_id = ?, name = ?, protocol = ?, host = ?, port = ?, rate_percent = ?, rate_ranges = ?,
     speed_limit = ?, visible = ?, enabled = ?, tags = ?, traffic_limit = ?, stop_on_limit = ?, traffic_reset_day = ?,
-    traffic_reset_at = ?, config = ?, client = ?, machine_id = ?
+    traffic_reset_at = ?, config = ?, client = ?
 WHERE id = ?
 `
 
@@ -885,7 +868,6 @@ type UpdateServerParams struct {
 	TrafficResetAt  *time.Time
 	Config          node.Config
 	Client          node.Client
-	MachineID       *int64
 	ID              int64
 }
 
@@ -909,7 +891,6 @@ func (q *Queries) UpdateServer(ctx context.Context, arg UpdateServerParams) erro
 		arg.TrafficResetAt,
 		arg.Config,
 		arg.Client,
-		arg.MachineID,
 		arg.ID,
 	)
 	return err
@@ -926,23 +907,6 @@ type UpdateServerConfigTokenParams struct {
 
 func (q *Queries) UpdateServerConfigToken(ctx context.Context, arg UpdateServerConfigTokenParams) (int64, error) {
 	result, err := q.db.ExecContext(ctx, updateServerConfigToken, arg.ConfigToken, arg.ID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected()
-}
-
-const updateServerKey = `-- name: UpdateServerKey :execrows
-UPDATE server SET api_key = ? WHERE id = ? AND parent_id IS NULL
-`
-
-type UpdateServerKeyParams struct {
-	ApiKey string
-	ID     int64
-}
-
-func (q *Queries) UpdateServerKey(ctx context.Context, arg UpdateServerKeyParams) (int64, error) {
-	result, err := q.db.ExecContext(ctx, updateServerKey, arg.ApiKey, arg.ID)
 	if err != nil {
 		return 0, err
 	}

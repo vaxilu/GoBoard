@@ -207,17 +207,6 @@ type LoginToken struct {
 	ExpiresAt time.Time
 }
 
-type Machine struct {
-	ID          int64
-	Name        string
-	Notes       string
-	Enabled     bool
-	Token       string
-	ConfigToken string
-	CreatedAt   time.Time
-	UpdatedAt   time.Time
-}
-
 type MailBroadcast struct {
 	ID          int64
 	Subject     string
@@ -405,7 +394,6 @@ type Server struct {
 	Sort            int32
 	Visible         bool
 	Enabled         bool
-	ApiKey          string
 	Config          node.Config
 	Client          node.Client
 	CreatedAt       time.Time
@@ -420,7 +408,6 @@ type Server struct {
 	StopOnLimit     bool
 	TrafficResetDay *int32
 	TrafficResetAt  *time.Time
-	MachineID       *int64
 	ConfigToken     string
 }
 
@@ -436,13 +423,12 @@ type ServerGroupMember struct {
 }
 
 type ServerLoad struct {
-	Minute    time.Time
-	ServerID  int64
-	MachineID *int64
-	Cpu       float64
-	Mem       sql.NullFloat64
-	Swap      sql.NullFloat64
-	Disk      sql.NullFloat64
+	Minute   time.Time
+	ServerID int64
+	Cpu      float64
+	Mem      sql.NullFloat64
+	Swap     sql.NullFloat64
+	Disk     sql.NullFloat64
 }
 
 type ServerLock struct {

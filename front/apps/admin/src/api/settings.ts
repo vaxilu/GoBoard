@@ -79,6 +79,7 @@ export interface InviteSettings {
 }
 
 export interface ServerSettings {
+  node_key: string
   pull_interval: number
   push_interval: number
 }

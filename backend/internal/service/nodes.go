@@ -67,20 +67,21 @@ var errNodeRejected = errors.New("节点校验失败")
 func (*Nodes) IsRejected(err error) bool { return errors.Is(err, errNodeRejected) }
 
 // Authenticate 校验节点 ID、密钥和协议。nodeID 是管理员设置的节点 ID，子节点没有，不能用来对接。
-// key 可以是节点自己的密钥，也可以是它所属的、已启用的机器的令牌。
+// key 是系统设置中的对接密钥，全部节点相同。
 func (n *Nodes) Authenticate(ctx context.Context, nodeID int32, key string, protocol node.Protocol) (*db.Server, error) {
-	row, err := n.store.ServerByNodeID(ctx, &nodeID)
+	want := n.settings.Get().Server.NodeKey
+	if want == "" || subtle.ConstantTimeCompare([]byte(want), []byte(key)) != 1 {
+		return nil, errNodeRejected
+	}
+	server, err := n.store.ServerByNodeID(ctx, &nodeID)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return nil, err
 	}
-	server := &row.Server
-	keyMatched := subtle.ConstantTimeCompare([]byte(server.ApiKey), []byte(key)) == 1
-	machineMatched := row.MachineToken.Valid && subtle.ConstantTimeCompare([]byte(row.MachineToken.String), []byte(key)) == 1
-	if err != nil || !(keyMatched || machineMatched) || !server.Enabled || server.Protocol != protocol {
+	if err != nil || !server.Enabled || server.Protocol != protocol {
 		return nil, errNodeRejected
 	}
 	n.tracker.Touch(server.ID)
-	return server, nil
+	return &server, nil
 }
 
 // usersCacheTTL 是用户列表的缓存时间，也是封禁、超额等变动对节点可见的最大额外延迟。
@@ -270,7 +271,7 @@ const (
 )
 
 // ConfigServer 返回配置令牌对应的节点。
-func (n *Nodes) ConfigServer(ctx context.Context, token string) ([]db.Server, error) {
+func (n *Nodes) ConfigServer(ctx context.Context, token string) (*db.Server, error) {
 	if !configTokenPattern.MatchString(token) {
 		return nil, errNodeRejected
 	}
@@ -280,27 +281,12 @@ func (n *Nodes) ConfigServer(ctx context.Context, token string) ([]db.Server, er
 	} else if err != nil {
 		return nil, err
 	}
-	return []db.Server{server}, nil
+	return &server, nil
 }
 
-// ConfigMachine 返回配置令牌对应的机器上启用的节点。
-func (n *Nodes) ConfigMachine(ctx context.Context, token string) ([]db.Server, error) {
-	if !configTokenPattern.MatchString(token) {
-		return nil, errNodeRejected
-	}
-	machine, err := n.store.MachineByConfigToken(ctx, token)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && !machine.Enabled) {
-		return nil, errNodeRejected
-	} else if err != nil {
-		return nil, err
-	}
-	servers, err := n.store.MachineServers(ctx, &machine.ID)
-	return enabledServers(servers), err
-}
-
-// ConfigBody 返回 servers 共用的配置文件。
-func (n *Nodes) ConfigBody(ctx context.Context, servers []db.Server, file ConfigFile) (*Payload, error) {
-	config, err := n.routes.config(ctx, servers)
+// ConfigBody 返回节点的配置文件。
+func (n *Nodes) ConfigBody(ctx context.Context, server *db.Server, file ConfigFile) (*Payload, error) {
+	config, err := n.routes.config(ctx, server)
 	if err != nil {
 		return nil, err
 	}

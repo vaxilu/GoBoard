@@ -276,18 +276,6 @@ func (r *RouteRule) appliesTo(s *db.Server) bool {
 	return r.AllServers || slices.Contains(r.ServerIDs, s.ID)
 }
 
-// split 把节点分成规则作用的和不作用的两部分。
-func (r *RouteRule) split(servers []db.Server) (inside, outside []db.Server) {
-	for _, s := range servers {
-		if r.appliesTo(&s) {
-			inside = append(inside, s)
-		} else {
-			outside = append(outside, s)
-		}
-	}
-	return inside, outside
-}
-
 // Rules 按顺序返回全部规则。
 func (r *Routes) Rules(ctx context.Context) ([]RouteRule, error) {
 	rows, err := r.store.ListRouteRules(ctx)
@@ -326,12 +314,10 @@ func (r *Routes) matches(ctx context.Context, server *db.Server, action RouteAct
 	return out, nil
 }
 
-// sogaConfig 是一个 soga 进程的路由与 DNS 配置。进程可以对接多个节点，而配置由它们共用。
+// sogaConfig 是节点的 soga 使用的路由与 DNS 配置。
 type sogaConfig struct {
 	routes []sogaRoute
 	dns    []dnsServer
-	// skipped 是无法在该进程上表达、因而没有生效的规则名称
-	skipped []string
 }
 
 type sogaRoute struct {
@@ -350,8 +336,8 @@ type dnsServer struct {
 	rules     []string
 }
 
-// config 生成 servers 所在进程的配置，servers 不包含子节点。
-func (r *Routes) config(ctx context.Context, servers []db.Server) (*sogaConfig, error) {
+// config 生成节点的配置，server 不能是子节点。
+func (r *Routes) config(ctx context.Context, server *db.Server) (*sogaConfig, error) {
 	rules, err := r.Rules(ctx)
 	if err != nil {
 		return nil, err
@@ -364,24 +350,25 @@ func (r *Routes) config(ctx context.Context, servers []db.Server) (*sogaConfig, 
 	for i := range outbounds {
 		byID[outbounds[i].ID] = &outbounds[i]
 	}
-	return newSogaConfig(servers, rules, byID), nil
+	return newSogaConfig(server, rules, byID), nil
 }
 
-func newSogaConfig(servers []db.Server, rules []RouteRule, outbounds map[int64]*Outbound) *sogaConfig {
+func newSogaConfig(server *db.Server, rules []RouteRule, outbounds map[int64]*Outbound) *sogaConfig {
 	c := &sogaConfig{}
-	// rest 是还没有被前面的路由完全接管的节点
-	rest := servers
-	for i, rule := range rules {
+	for _, rule := range rules {
+		if !rule.appliesTo(server) {
+			continue
+		}
 		switch rule.Action {
 		case RouteBlock:
 		case RouteDNS:
-			c.addDNS(servers, &rule)
+			c.addDNS(&rule)
 		case RouteDirect:
-			rest = c.addRoute(rest, &rule, rules[i+1:], sogaOut{Type: "direct"})
+			c.route(rule.Matches, sogaOut{Type: "direct"})
 		case RouteProxy:
 			// 出站在规则之后读取，其间规则和出站可能都已被删除
 			if out := outbounds[*rule.OutboundID]; out != nil {
-				rest = c.addRoute(rest, &rule, rules[i+1:], sogaOut{string(out.Type), &out.Settings})
+				c.route(rule.Matches, sogaOut{string(out.Type), &out.Settings})
 			}
 		}
 	}
@@ -394,57 +381,8 @@ func (c *sogaConfig) route(rules []string, out sogaOut) {
 	c.routes = append(c.routes, sogaRoute{Rules: rules, Outs: []sogaOut{out}})
 }
 
-// addRoute 加入一条规则的路由，later 是它之后的规则，返回仍需要后续路由的节点。
-//
-// soga 的一条路由不能同时限定节点和目标地址，规则只作用于部分节点时：匹配全部地址的，按节点 ID 分流；
-// 其余节点之后都不再用到代理的，它们本来就全部直连，先按节点 ID 直连即可；除此之外无法表达，跳过这条规则。
-func (c *sogaConfig) addRoute(rest []db.Server, rule *RouteRule, later []RouteRule, out sogaOut) []db.Server {
-	inside, outside := rule.split(rest)
-	if len(inside) == 0 {
-		return rest
-	}
-	all := slices.Contains(rule.Matches, matchAll)
-	if len(outside) == 0 {
-		c.route(rule.Matches, out)
-		if all {
-			return nil
-		}
-		return rest
-	}
-	if all {
-		c.route(nodeIDRule(inside), out)
-		return outside
-	}
-	usesProxy := func(s db.Server) bool {
-		return slices.ContainsFunc(later, func(r RouteRule) bool { return r.Action == RouteProxy && r.appliesTo(&s) })
-	}
-	if slices.ContainsFunc(outside, usesProxy) {
-		c.skipped = append(c.skipped, rule.Name)
-		return rest
-	}
-	c.route(nodeIDRule(outside), sogaOut{Type: "direct"})
-	c.route(rule.Matches, out)
-	return inside
-}
-
-func nodeIDRule(servers []db.Server) []string {
-	ids := make([]string, len(servers))
-	for i, s := range servers {
-		ids[i] = strconv.Itoa(int(*s.NodeID))
-	}
-	return []string{"node_id:" + strings.Join(ids, ",")}
-}
-
-// addDNS 合并 DNS 地址相同的规则。DNS 规则不能限定节点，只作用于部分节点时跳过。
-func (c *sogaConfig) addDNS(servers []db.Server, rule *RouteRule) {
-	inside, outside := rule.split(servers)
-	switch {
-	case len(inside) == 0:
-		return
-	case len(outside) > 0:
-		c.skipped = append(c.skipped, rule.Name)
-		return
-	}
+// addDNS 合并 DNS 地址相同的规则。
+func (c *sogaConfig) addDNS(rule *RouteRule) {
 	for i := range c.dns {
 		if c.dns[i].addresses == rule.DNS {
 			c.dns[i].rules = append(c.dns[i].rules, rule.Matches...)

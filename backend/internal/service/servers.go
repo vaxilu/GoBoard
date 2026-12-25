@@ -22,9 +22,7 @@ type ServerInput struct {
 	// NodeID 是 soga 使用的节点 ID，新建时为 nil 则自动分配
 	NodeID *int32 `json:"node_id"`
 	// ParentID 不为 nil 时是子节点，只采用展示和客户端侧的字段，其余沿用父节点
-	ParentID *int64 `json:"parent_id"`
-	// MachineID 是所属的机器，子节点没有
-	MachineID   *int64          `json:"machine_id"`
+	ParentID    *int64          `json:"parent_id"`
 	Name        string          `json:"name"`
 	Protocol    node.Protocol   `json:"protocol"`
 	Host        string          `json:"host"`
@@ -110,7 +108,7 @@ func (in *ServerInput) apply(row *db.Server, parent *db.Server) error {
 		if err := in.Client.ValidateChild(parent.Protocol, parent.Config, parent.Client); err != nil {
 			return err
 		}
-		row.NodeID, row.MachineID = nil, nil
+		row.NodeID = nil
 		row.Protocol, row.Config, row.Client = parent.Protocol, node.Config{}, in.Client
 		row.RatePercent, row.RateRanges, row.SpeedLimit = 100, node.RateRanges{}, nil
 		row.TrafficLimit, row.StopOnLimit, row.TrafficResetDay, row.TrafficResetAt = nil, false, nil, nil
@@ -119,7 +117,6 @@ func (in *ServerInput) apply(row *db.Server, parent *db.Server) error {
 	if in.NodeID != nil {
 		row.NodeID = in.NodeID
 	}
-	row.MachineID = in.MachineID
 	row.Protocol, row.Config, row.Client = in.Protocol, in.Config, in.Client
 	row.RatePercent, row.RateRanges, row.SpeedLimit = in.RatePercent, in.RateRanges, in.SpeedLimit
 	row.TrafficLimit, row.StopOnLimit = in.TrafficLimit, in.StopOnLimit
@@ -163,7 +160,7 @@ func (c *Catalog) CreateServer(ctx context.Context, operator Actor, in ServerInp
 	return id, translate(err)
 }
 
-// insertServer 写入新节点，补上排序、密钥和未指定的节点 ID。事务需要先调用 LockServerCreation。
+// insertServer 写入新节点，补上排序、配置令牌和未指定的节点 ID。事务需要先调用 LockServerCreation。
 func insertServer(ctx context.Context, q *db.Queries, row *db.Server, groupIDs []int64) (int64, error) {
 	next, err := q.NextServer(ctx)
 	if err != nil {
@@ -180,8 +177,8 @@ func insertServer(ctx context.Context, q *db.Queries, row *db.Server, groupIDs [
 		NodeID: row.NodeID, ParentID: row.ParentID, Name: row.Name, Protocol: row.Protocol, Host: row.Host, Port: row.Port,
 		RatePercent: row.RatePercent, RateRanges: row.RateRanges, SpeedLimit: row.SpeedLimit, Sort: int32(next.Sort),
 		Visible: row.Visible, Enabled: row.Enabled, Tags: row.Tags, TrafficLimit: row.TrafficLimit, StopOnLimit: row.StopOnLimit,
-		TrafficResetDay: row.TrafficResetDay, TrafficResetAt: row.TrafficResetAt, ApiKey: newAPIKey(), Config: row.Config,
-		Client: row.Client, MachineID: row.MachineID, ConfigToken: newConfigToken(),
+		TrafficResetDay: row.TrafficResetDay, TrafficResetAt: row.TrafficResetAt, Config: row.Config,
+		Client: row.Client, ConfigToken: newConfigToken(),
 	})
 	if err != nil {
 		return 0, err
@@ -280,7 +277,7 @@ func updateServer(ctx context.Context, q *db.Queries, row *db.Server, groupIDs [
 		RatePercent: row.RatePercent, RateRanges: row.RateRanges, SpeedLimit: row.SpeedLimit, Visible: row.Visible,
 		Enabled: row.Enabled, Tags: row.Tags, TrafficLimit: row.TrafficLimit, StopOnLimit: row.StopOnLimit,
 		TrafficResetDay: row.TrafficResetDay, TrafficResetAt: row.TrafficResetAt, Config: row.Config, Client: row.Client,
-		MachineID: row.MachineID, ID: row.ID,
+		ID: row.ID,
 	})
 	if err != nil {
 		return err
@@ -327,8 +324,7 @@ func (c *Catalog) CopyServer(ctx context.Context, operator Actor, id int64) (cop
 			return err
 		}
 		row.Name = copyName(row.Name, names)
-		// 同一台机器的节点共用路由配置，副本留在机器上会使部分规则不再生效
-		row.NodeID, row.MachineID, row.Visible = nil, nil, false
+		row.NodeID, row.Visible = nil, false
 		if row.ParentID == nil {
 			if row.Config, row.Client, err = row.Config.Regenerate(row.Protocol, row.Client); err != nil {
 				return err
@@ -524,16 +520,6 @@ func (c *Catalog) ResetDueServers(ctx context.Context, now time.Time) error {
 		}
 	}
 	return nil
-}
-
-func (c *Catalog) ResetServerKey(ctx context.Context, operator Actor, id int64) (string, error) {
-	key := newAPIKey()
-	return key, c.store.Tx(ctx, func(_ *sql.Tx, q *db.Queries) error {
-		if err := affected(q.UpdateServerKey(ctx, db.UpdateServerKeyParams{ApiKey: key, ID: id})); err != nil {
-			return err
-		}
-		return operator.confirm(ctx, q)
-	})
 }
 
 func (c *Catalog) ResetServerConfigToken(ctx context.Context, operator Actor, id int64) (string, error) {

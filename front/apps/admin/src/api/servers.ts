@@ -37,7 +37,6 @@ export interface ServerSummary {
   // soga 使用的节点 ID，子节点没有
   node_id: number | null
   parent_id: number | null
-  machine_id: number | null
   name: string
   protocol: Protocol
   host: string
@@ -125,7 +124,6 @@ export type ServerInput = Pick<
   ServerDetail,
   | "node_id"
   | "parent_id"
-  | "machine_id"
   | "name"
   | "protocol"
   | "host"
@@ -178,10 +176,6 @@ class ServerResource extends Resource<ServerSummary, ServerInput> {
 
   copy(id: number): Promise<{ id: number }> {
     return client.post(`${this.path}/${id}/copy`)
-  }
-
-  async resetKey(id: number): Promise<void> {
-    await client.post(`${this.path}/${id}/reset-key`)
   }
 
   async resetConfigToken(id: number): Promise<void> {

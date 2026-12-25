@@ -19,7 +19,7 @@ type Loads struct {
 	store *store.Store
 
 	mu      sync.Mutex
-	pending map[loadKey]loadSample
+	pending map[loadKey]online.Status
 }
 
 // loadKey 使同一节点每分钟只有一条记录，后上报的覆盖先上报的。
@@ -28,42 +28,36 @@ type loadKey struct {
 	serverID int64
 }
 
-type loadSample struct {
-	machineID *int64
-	status    online.Status
-}
-
-func NewLoads(s *store.Store) *Loads { return &Loads{store: s, pending: map[loadKey]loadSample{}} }
+func NewLoads(s *store.Store) *Loads { return &Loads{store: s, pending: map[loadKey]online.Status{}} }
 
 // Record 记录一次上报，不访问数据库。
 func (l *Loads) Record(server *db.Server, status online.Status) {
 	key := loadKey{time.Now().UTC().Truncate(time.Minute), server.ID}
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	l.pending[key] = loadSample{server.MachineID, status}
+	l.pending[key] = status
 }
 
 // Flush 写入内存中的记录。写入失败时丢弃，避免数据库故障期间占用的内存持续增长。
 func (l *Loads) Flush(ctx context.Context) error {
 	l.mu.Lock()
 	pending := l.pending
-	l.pending = map[loadKey]loadSample{}
+	l.pending = map[loadKey]online.Status{}
 	l.mu.Unlock()
 
-	b := newBatch(batchSize, 7)
+	b := newBatch(batchSize, 6)
 	insert := func() error {
 		if b.n == 0 {
 			return nil
 		}
-		_, err := l.store.DB.ExecContext(ctx, `INSERT INTO server_load (minute, server_id, machine_id, cpu, mem, swap, disk)
-			SELECT * FROM (VALUES `+b.rows()+`) AS new (minute, server_id, machine_id, cpu, mem, swap, disk)
-			ON DUPLICATE KEY UPDATE machine_id = new.machine_id, cpu = new.cpu, mem = new.mem, swap = new.swap, disk = new.disk`, b.args...)
-		b = newBatch(batchSize, 7)
+		_, err := l.store.DB.ExecContext(ctx, `INSERT INTO server_load (minute, server_id, cpu, mem, swap, disk)
+			SELECT * FROM (VALUES `+b.rows()+`) AS new (minute, server_id, cpu, mem, swap, disk)
+			ON DUPLICATE KEY UPDATE cpu = new.cpu, mem = new.mem, swap = new.swap, disk = new.disk`, b.args...)
+		b = newBatch(batchSize, 6)
 		return err
 	}
-	for key, sample := range pending {
-		s := sample.status
-		b.add(key.minute, key.serverID, sample.machineID, s.CPU, percent(s.MemUsed, s.MemTotal), percent(s.SwapUsed, s.SwapTotal),
+	for key, s := range pending {
+		b.add(key.minute, key.serverID, s.CPU, percent(s.MemUsed, s.MemTotal), percent(s.SwapUsed, s.SwapTotal),
 			percent(s.DiskUsed, s.DiskTotal))
 		if b.n == batchSize {
 			if err := insert(); err != nil {
@@ -102,15 +96,6 @@ var loadSteps = map[int]time.Duration{1: time.Minute, 6: 5 * time.Minute, 24: 15
 
 // Server 返回节点最近 hours 小时的负载，时间连续。
 func (l *Loads) Server(ctx context.Context, id int64, hours int) ([]LoadPoint, error) {
-	return l.points(ctx, "server_id", id, hours)
-}
-
-// Machine 返回机器最近 hours 小时的负载，同一时间有多个节点上报时取平均值。
-func (l *Loads) Machine(ctx context.Context, id int64, hours int) ([]LoadPoint, error) {
-	return l.points(ctx, "machine_id", id, hours)
-}
-
-func (l *Loads) points(ctx context.Context, column string, id int64, hours int) ([]LoadPoint, error) {
 	step, ok := loadSteps[hours]
 	if !ok {
 		return nil, httpx.Invalid("时间范围不正确")
@@ -121,7 +106,7 @@ func (l *Loads) points(ctx context.Context, column string, id int64, hours int) 
 		points[i].At = start.Add(time.Duration(i) * step)
 	}
 	rows, err := l.store.DB.QueryContext(ctx, `SELECT TIMESTAMPDIFF(MINUTE, ?, minute) DIV ? AS i, AVG(cpu), AVG(mem), AVG(swap), AVG(disk)
-		FROM server_load WHERE `+column+` = ? AND minute >= ? GROUP BY i`, start, int(step.Minutes()), id, start)
+		FROM server_load WHERE server_id = ? AND minute >= ? GROUP BY i`, start, int(step.Minutes()), id, start)
 	if err != nil {
 		return nil, err
 	}

@@ -36,7 +36,6 @@ type Handler struct {
 	Store              *store.Store
 	Tracker            *online.Tracker
 	Routes             *service.Routes
-	Machines           *service.Machines
 	Loads              *service.Loads
 	Backups            *service.Backups
 	System             *service.System
@@ -150,18 +149,8 @@ func (h *Handler) Register(r *gin.RouterGroup) {
 	private.PUT("/servers/:id", httpx.Handler(h.updateServer).Gin)
 	private.DELETE("/servers/:id", httpx.Handler(h.deleteServer).Gin)
 	private.POST("/servers/:id/copy", httpx.Handler(h.copyServer).Gin)
-	private.POST("/servers/:id/reset-key", httpx.Handler(h.resetServerKey).Gin)
 	private.POST("/servers/:id/reset-config-token", httpx.Handler(h.resetServerConfigToken).Gin)
 	private.GET("/servers/:id/loads", httpx.Handler(h.serverLoads).Gin)
-
-	private.GET("/machines", httpx.Handler(h.listMachines).Gin)
-	private.POST("/machines", httpx.Handler(h.createMachine).Gin)
-	private.GET("/machines/:id", httpx.Handler(h.getMachine).Gin)
-	private.PUT("/machines/:id", httpx.Handler(h.updateMachine).Gin)
-	private.DELETE("/machines/:id", httpx.Handler(h.deleteMachine).Gin)
-	private.POST("/machines/:id/reset-token", httpx.Handler(h.resetMachineToken).Gin)
-	private.POST("/machines/:id/reset-config-token", httpx.Handler(h.resetMachineConfigToken).Gin)
-	private.GET("/machines/:id/loads", httpx.Handler(h.machineLoads).Gin)
 
 	private.GET("/route-rules", httpx.Handler(h.listRouteRules).Gin)
 	private.POST("/route-rules", httpx.Handler(h.createRouteRule).Gin)

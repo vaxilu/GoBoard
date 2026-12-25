@@ -145,8 +145,10 @@ type InviteSettings struct {
 }
 
 type ServerSettings struct {
-	PullInterval int32 `json:"pull_interval"`
-	PushInterval int32 `json:"push_interval"`
+	// NodeKey 是全部节点对接时使用的密钥，保存时为空则随机生成
+	NodeKey      Secret `json:"node_key"`
+	PullInterval int32  `json:"pull_interval"`
+	PushInterval int32  `json:"push_interval"`
 }
 
 type EmailEncryption string
@@ -597,6 +599,12 @@ func (s *InviteSettings) normalize() error {
 }
 
 func (s *ServerSettings) normalize() error {
+	if s.NodeKey == "" {
+		s.NodeKey = Secret(rand.Text())
+	}
+	if len(s.NodeKey) < 16 || !pathPattern.MatchString(string(s.NodeKey)) {
+		return httpx.Invalid("对接密钥应为 16 到 64 位字母、数字、下划线或连字符")
+	}
 	return firstError(
 		inRange("节点拉取间隔", int64(s.PullInterval), 10, 3600),
 		inRange("节点上报间隔", int64(s.PushInterval), 10, 3600),
@@ -839,6 +847,14 @@ func (s *SettingsStore) HostPages(ctx context.Context) error {
 		return nil
 	}
 	return s.Update(ctx, "safe", json.RawMessage(`{}`))
+}
+
+// EnsureNodeKey 在还没有节点对接密钥时生成一个。
+func (s *SettingsStore) EnsureNodeKey(ctx context.Context) error {
+	if s.Get().Server.NodeKey != "" {
+		return nil
+	}
+	return s.Update(ctx, "server", json.RawMessage(`{}`))
 }
 
 // Hosted 返回两端页面是否由本程序提供。

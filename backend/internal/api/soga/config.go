@@ -1,7 +1,6 @@
 package soga
 
 import (
-	"context"
 	"log/slog"
 	"net/http"
 	"time"
@@ -10,7 +9,6 @@ import (
 
 	"goboard/internal/ratelimit"
 	"goboard/internal/service"
-	"goboard/internal/store/db"
 )
 
 const (
@@ -34,22 +32,21 @@ func (h *Handler) registerConfig(r *gin.Engine) {
 	for file, contentType := range map[service.ConfigFile]string{
 		service.RoutesFile: "application/toml; charset=utf-8", service.DNSFile: "application/yaml; charset=utf-8",
 	} {
-		r.GET("/soga/config/nodes/:token/"+string(file), h.configFile(h.nodes.ConfigServer, file, contentType))
-		r.GET("/soga/config/machines/:token/"+string(file), h.configFile(h.nodes.ConfigMachine, file, contentType))
+		r.GET("/soga/config/nodes/:token/"+string(file), h.configFile(file, contentType))
 	}
 }
 
 // configFile 输出 soga 从网址加载的配置。soga v2 不检查状态码，会把错误内容也当作配置解析，
 // 因此错误只返回一个单词：它不是正确的 TOML，也不是 soga 能接受的 YAML，soga 会保留已有的配置。
 // 日志中不能出现令牌，只记录路由。
-func (h *Handler) configFile(owner func(context.Context, string) ([]db.Server, error), file service.ConfigFile, contentType string) gin.HandlerFunc {
+func (h *Handler) configFile(file service.ConfigFile, contentType string) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ip, token := c.ClientIP(), c.Param("token")
 		if !h.limits.unknown.Take(ip) {
 			c.String(http.StatusTooManyRequests, "limited")
 			return
 		}
-		servers, err := owner(c.Request.Context(), token)
+		server, err := h.nodes.ConfigServer(c.Request.Context(), token)
 		if h.nodes.IsRejected(err) {
 			c.String(http.StatusUnauthorized, "unauthorized")
 			return
@@ -61,7 +58,7 @@ func (h *Handler) configFile(owner func(context.Context, string) ([]db.Server, e
 		}
 		var p *service.Payload
 		if err == nil {
-			p, err = h.nodes.ConfigBody(c.Request.Context(), servers, file)
+			p, err = h.nodes.ConfigBody(c.Request.Context(), server, file)
 		}
 		if err != nil {
 			slog.ErrorContext(c.Request.Context(), "生成节点配置失败", "route", c.FullPath(), "err", err)

@@ -45,7 +45,6 @@ const pages = {
   "/payments": page(() => import("./pages/PaymentsPage"), "PaymentsPage"),
   "/groups": page(() => import("./pages/GroupsPage"), "GroupsPage"),
   "/servers": page(() => import("./pages/ServersPage"), "ServersPage"),
-  "/machines": page(() => import("./pages/MachinesPage"), "MachinesPage"),
   "/route-rules": page(
     () => import("./pages/RouteRulesPage"),
     "RouteRulesPage"

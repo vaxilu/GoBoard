@@ -1,4 +1,3 @@
-import { Button } from "@goboard/shared/components/button"
 import { Modal, ModalBody } from "@goboard/shared/components/dialog"
 import { DateTimeText, Details } from "@goboard/shared/components/page"
 import { QueryView } from "@goboard/shared/components/query-view"
@@ -8,7 +7,6 @@ import { protocolNames } from "@goboard/shared/lib/protocol"
 import { Limit } from "@goboard/shared/lib/units"
 import type { ReactNode } from "react"
 
-import type { Machine } from "../api/machines"
 import { serversApi, type ServerDetail } from "../api/servers"
 import { settingsApi } from "../api/settings"
 import { LoadChart } from "./LoadChart"
@@ -23,15 +21,11 @@ import { SogaIntegration } from "./SogaIntegration"
 export function ServerDetailModal({
   id,
   names,
-  machines,
-  onOpenMachine,
   onClose,
 }: {
   id: number
   // 全部节点的名称，用于显示父节点
   names: ReadonlyMap<number, string>
-  machines: Machine[]
-  onOpenMachine: (id: number) => void
   onClose: () => void
 }) {
   const query = useQuery(async (signal) => {
@@ -42,37 +36,17 @@ export function ServerDetailModal({
     return { server, siteUrl: settings.site.site_url }
   })
 
-  const machineOf = ({ machine_id }: ServerDetail) =>
-    machines.find(({ id }) => id === machine_id)?.name ?? ""
-
   return (
     <Modal title={t("节点详情")} className="max-w-4xl" onClose={onClose}>
       <ModalBody>
         <QueryView query={query}>
           {({ server, siteUrl }) => (
             <div className="grid gap-6 md:grid-cols-2">
-              <Status server={server} machine={machineOf(server)} />
-              {server.machine_id !== null ? (
-                <section className="grid min-w-0 content-start gap-3">
-                  <h2 className="font-medium">{t("soga 对接配置")}</h2>
-                  <p className="text-sm wrap-anywhere text-muted-foreground">
-                    {t("节点属于机器“{{name}}”，请使用机器的安装命令对接。", {
-                      name: machineOf(server),
-                    })}
-                  </p>
-                  <Button
-                    className="justify-self-start"
-                    variant="outline"
-                    onClick={() => onOpenMachine(server.machine_id!)}
-                  >
-                    {t("查看机器")}
-                  </Button>
-                </section>
-              ) : server.parent_id === null ? (
+              <Status server={server} />
+              {server.parent_id === null ? (
                 <SogaIntegration
                   siteUrl={siteUrl}
                   apiKey={server.api_key ?? ""}
-                  configPath="nodes"
                   configToken={server.config_token ?? ""}
                   target={[
                     { key: "node_id", value: String(server.node_id) },
@@ -82,13 +56,6 @@ export function ServerDetailModal({
                     server.protocol === "hysteria" ||
                     server.config.tls_type === "tls"
                   }
-                  resetKeyDescription={t(
-                    "旧密钥立即失效，需要在节点上更新配置后才能恢复对接。"
-                  )}
-                  onResetKey={async () => {
-                    await serversApi.resetKey(id)
-                    query.reload()
-                  }}
                   onResetConfigToken={async () => {
                     await serversApi.resetConfigToken(id)
                     query.reload()
@@ -118,14 +85,7 @@ export function ServerDetailModal({
   )
 }
 
-function Status({
-  server,
-  machine,
-}: {
-  server: ServerDetail
-  // 所属机器的名称，没有时为空
-  machine: string
-}) {
+function Status({ server }: { server: ServerDetail }) {
   const time = (iso: string | null) =>
     iso === null ? t("无") : <DateTimeText iso={iso} />
   const items: [string, ReactNode][] = [
@@ -142,9 +102,6 @@ function Status({
     [t("限速"), Limit.speed(server.speed_limit)],
     [t("在线用户"), I18n.number(server.online_users)],
   ]
-  if (machine !== "") {
-    items.push([t("所属机器"), <bdi>{machine}</bdi>])
-  }
   if (server.parent_id === null) {
     items.push([t("累计流量"), <ServerTraffic server={server} />])
   }

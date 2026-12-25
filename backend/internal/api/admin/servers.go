@@ -19,7 +19,6 @@ type server struct {
 	ID          int64           `json:"id"`
 	NodeID      *int32          `json:"node_id"`
 	ParentID    *int64          `json:"parent_id"`
-	MachineID   *int64          `json:"machine_id"`
 	Name        string          `json:"name"`
 	Protocol    node.Protocol   `json:"protocol"`
 	Host        string          `json:"host"`
@@ -53,7 +52,7 @@ type serverDetail struct {
 	server
 	Config node.Config `json:"config"`
 	Client node.Client `json:"client"`
-	// APIKey 和 ConfigToken 只有父节点或独立节点才有
+	// APIKey 是系统设置中的对接密钥，它和 ConfigToken 只有父节点或独立节点才有
 	APIKey string `json:"api_key,omitempty"`
 	// ConfigToken 是路由与 DNS 配置地址中的令牌
 	ConfigToken string `json:"config_token,omitempty"`
@@ -62,7 +61,7 @@ type serverDetail struct {
 func (h *Handler) newServer(s *service.Server) server {
 	info := h.Tracker.Server(service.ServiceID(&s.Server))
 	out := server{
-		ID: s.ID, NodeID: s.NodeID, ParentID: s.ParentID, MachineID: s.MachineID, Name: s.Name, Protocol: s.Protocol, Host: s.Host, Port: s.Port,
+		ID: s.ID, NodeID: s.NodeID, ParentID: s.ParentID, Name: s.Name, Protocol: s.Protocol, Host: s.Host, Port: s.Port,
 		RatePercent: s.RatePercent, RateRanges: s.RateRanges, CurrentRatePercent: s.RateRanges.At(time.Now(), s.RatePercent),
 		SpeedLimit: s.SpeedLimit, Visible: s.Visible, Enabled: s.Enabled, Tags: s.Tags, GroupIDs: s.GroupIDs,
 		Upload: s.Upload, Download: s.Download, TrafficLimit: s.TrafficLimit, StopOnLimit: s.StopOnLimit,
@@ -95,7 +94,7 @@ func (h *Handler) serverByID(c *gin.Context, id int64) (any, error) {
 	}
 	out := serverDetail{server: h.newServer(s), Config: s.Config, Client: s.Client}
 	if s.ParentID == nil {
-		out.APIKey, out.ConfigToken = s.ApiKey, s.ConfigToken
+		out.APIKey, out.ConfigToken = string(h.Settings.Get().Server.NodeKey), s.ConfigToken
 	}
 	return out, nil
 }
@@ -183,12 +182,16 @@ func (h *Handler) batchResetServerTraffic(c *gin.Context) (any, error) {
 	return nil, h.Catalog.ClearServersTraffic(c.Request.Context(), in)
 }
 
-func (h *Handler) resetServerKey(c *gin.Context) (any, error) {
-	return resetToken(c, "api_key", h.Catalog.ResetServerKey)
-}
-
 func (h *Handler) resetServerConfigToken(c *gin.Context) (any, error) {
-	return resetToken(c, "config_token", h.Catalog.ResetServerConfigToken)
+	id, err := httpx.ID(c)
+	if err != nil {
+		return nil, err
+	}
+	token, err := h.Catalog.ResetServerConfigToken(c.Request.Context(), session.ActorOf(c), id)
+	if err != nil {
+		return nil, err
+	}
+	return gin.H{"config_token": token}, nil
 }
 
 // serverLoads 返回节点的负载，子节点使用父节点的。

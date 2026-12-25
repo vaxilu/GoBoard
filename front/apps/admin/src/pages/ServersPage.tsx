@@ -17,7 +17,6 @@ import { protocolNames } from "@goboard/shared/lib/protocol"
 import { useState } from "react"
 
 import { groupsApi } from "../api/groups"
-import { machinesApi } from "../api/machines"
 import {
   serversApi,
   type ServerPatch,
@@ -25,7 +24,6 @@ import {
 } from "../api/servers"
 import { ServerList } from "../server-list"
 import { useListParams } from "../use-list-params"
-import { MachineDetailModal } from "./MachineDetailModal"
 import { ServerBatchModal } from "./ServerBatchModal"
 import { ServerDetailModal } from "./ServerDetailModal"
 import { ServerFormModal } from "./ServerFormModal"
@@ -39,19 +37,18 @@ import {
 
 type ServerDialog =
   | { kind: "create" }
-  | { kind: "detail" | "edit" | "machine"; id: number }
+  | { kind: "detail" | "edit"; id: number }
   | { kind: "batch"; ids: number[] }
   // name 为单个节点的名称，批量操作时没有
   | { kind: "delete" | "reset-traffic"; ids: number[]; name?: string }
 
 export function ServersPage() {
   const query = useQuery(async (signal) => {
-    const [servers, groups, machines] = await Promise.all([
+    const [servers, groups] = await Promise.all([
       serversApi.list(signal),
       groupsApi.list(signal),
-      machinesApi.list(signal),
     ])
-    return { servers, groups, machines }
+    return { servers, groups }
   })
   const { params, sort, setFilter, setSort } = useListParams()
   const filter = {
@@ -118,7 +115,6 @@ export function ServersPage() {
           <ServerFormModal
             id={dialog.kind === "edit" ? dialog.id : undefined}
             groups={groups}
-            machines={query.data?.machines ?? []}
             servers={all}
             onGroupCreated={query.reload}
             onClose={close}
@@ -136,13 +132,9 @@ export function ServersPage() {
           <ServerDetailModal
             id={dialog.id}
             names={names}
-            machines={query.data?.machines ?? []}
-            onOpenMachine={(id) => setDialog({ kind: "machine", id })}
             onClose={close}
           />
         )
-      case "machine":
-        return <MachineDetailModal id={dialog.id} onClose={close} />
       case "batch":
         return (
           <ServerBatchModal

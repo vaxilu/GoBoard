@@ -22,7 +22,6 @@ export interface ServerFields {
   nodeId: string
   // 不为 null 时是子节点，只提交客户端侧的内容
   parentId: number | null
-  machineId: number | null
   name: string
   protocol: Protocol
   host: string
@@ -95,7 +94,6 @@ export class ServerForm {
     return new ServerForm({
       nodeId: String(server?.node_id ?? ""),
       parentId: server?.parent_id ?? null,
-      machineId: server?.machine_id ?? null,
       name: server?.name ?? "",
       protocol: server?.protocol ?? "vless",
       host: server?.host ?? "",
@@ -357,7 +355,6 @@ export class ServerForm {
     return {
       node_id: this.isChild ? null : ServerForm.optionalNumber(fields.nodeId),
       parent_id: fields.parentId,
-      machine_id: this.isChild ? null : fields.machineId,
       name: fields.name.trim(),
       protocol: fields.protocol,
       host: fields.host.trim(),

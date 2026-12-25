@@ -9,7 +9,6 @@ import {
   Gauge,
   HandCoins,
   Gift,
-  HardDrive,
   History,
   Mail,
   MailCheck,
@@ -61,7 +60,6 @@ export const navigation: NavGroup[] = [
     label: msg("节点管理"),
     items: [
       { to: "/servers", label: msg("节点"), icon: Server },
-      { to: "/machines", label: msg("机器"), icon: HardDrive },
       { to: "/groups", label: msg("权限组"), icon: UsersRound },
       { to: "/route-rules", label: msg("路由规则"), icon: Route },
       { to: "/audit-logs", label: msg("审计日志"), icon: ScrollText },

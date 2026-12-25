@@ -24,7 +24,6 @@ import { ArrowRight, ChevronDown, Plus, Sparkles, Trash2 } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 
 import { groupsApi, type Group } from "../api/groups"
-import type { Machine } from "../api/machines"
 import {
   serversApi,
   type GeneratedKeys,
@@ -97,7 +96,6 @@ const optional = (example: string) => t("可留空，例如 {{example}}", { exam
 
 interface ServerFormProps {
   groups: Group[]
-  machines: Machine[]
   servers: ServerSummary[]
   onGroupCreated: () => void
   // 新建时传入新节点的 ID，编辑时不传
@@ -144,7 +142,6 @@ interface EditorProps {
 function ServerEditor({
   server,
   groups,
-  machines,
   servers,
   onGroupCreated,
   onDone,
@@ -265,24 +262,6 @@ function ServerEditor({
             <PortField label={t("监听端口")} {...bind("nodePort")} />
           </div>
           <RateField label={t("倍率")} {...bind("rate")} />
-          {machines.length > 0 && (
-            <SelectField
-              label={t("机器", { context: "item" })}
-              value={fields.machineId ?? ""}
-              onChange={({ target }) =>
-                set({
-                  machineId: target.value === "" ? null : Number(target.value),
-                })
-              }
-            >
-              <option value="">{t("无")}</option>
-              {machines.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </SelectField>
-          )}
         </>
       )}
       <TagsField

@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"regexp"
@@ -211,12 +210,6 @@ func normalizeName(s string) (string, error) {
 	return s, nil
 }
 
-func newAPIKey() string {
-	b := make([]byte, 32)
-	_, _ = rand.Read(b)
-	return base64.RawURLEncoding.EncodeToString(b)
-}
-
 // newConfigToken 的格式与 FillConfigTokens 相同。
 func newConfigToken() string {
 	b := make([]byte, 32)
@@ -238,8 +231,6 @@ func translate(err error) error {
 		return httpx.Conflict("名称已被使用")
 	case store.IsReferenced(err):
 		return httpx.Conflict("仍在使用中，不能删除")
-	case store.IsMissingReference(err) && strings.Contains(err.Error(), "fk_server_machine"):
-		return httpx.Invalid("机器不存在")
 	case store.IsMissingReference(err) && strings.Contains(err.Error(), "fk_rule_outbound"):
 		return httpx.Invalid("出站不存在")
 	case store.IsMissingReference(err):

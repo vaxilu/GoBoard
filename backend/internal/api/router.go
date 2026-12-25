@@ -67,6 +67,9 @@ func New(ctx context.Context, s *store.Store, jwtSecret []byte, trustedProxies [
 	if err != nil {
 		return nil, err
 	}
+	if err := settings.EnsureNodeKey(ctx); err != nil {
+		return nil, err
+	}
 	if err := s.FillConfigTokens(ctx); err != nil {
 		return nil, err
 	}
@@ -87,7 +90,6 @@ func New(ctx context.Context, s *store.Store, jwtSecret []byte, trustedProxies [
 	}
 	catalog, stats := service.NewCatalog(s, settings, tracker), service.NewStats(s, tracker)
 	routes, loads := service.NewRoutes(s), service.NewLoads(s)
-	machines := service.NewMachines(s, routes)
 	templates, err := service.NewSubscribeTemplates(ctx, s, settings)
 	if err != nil {
 		return nil, err
@@ -165,7 +167,7 @@ func New(ctx context.Context, s *store.Store, jwtSecret []byte, trustedProxies [
 	(&admin.Handler{
 		Accounts: accounts, Users: users, Batches: batches, Resets: resets, Catalog: catalog, Orders: orders, Settings: settings, Stats: stats, Jobs: jobs, Logs: logs,
 		Payments: payments, Mailer: mailer, Notices: notices, Knowledge: knowledge, Tickets: tickets, Coupons: coupons, GiftCards: giftCards, Store: s, Tracker: tracker, SubscribeTemplates: templates,
-		Routes: routes, Machines: machines, Loads: loads,
+		Routes: routes, Loads: loads,
 		Backups: backups, System: service.NewSystem(s, jobs, scheduler, mailer, backups, trafficQueue),
 		Commissions: commissions, Withdrawals: withdrawals, TelegramBot: bot,
 	}).Register(r.Group("/api/v1/admin"))
