@@ -119,21 +119,7 @@ fresh_install() {
     [[ ! -e $BIN_DIR && ! -e $UNIT ]] ||
         die "$CONF is missing, but $BIN_DIR or $UNIT exists. Restore the configuration file to upgrade, or move them away to install again"
 
-    cat <<'EOF'
-GoBoard needs MySQL 8.0.19 or later. MariaDB is not supported.
-If MySQL is not installed yet, install it first, then create a database and a user:
-
-  CREATE DATABASE goboard CHARACTER SET utf8mb4;
-  CREATE USER 'goboard'@'localhost' IDENTIFIED BY 'your-password';
-  GRANT ALL ON goboard.* TO 'goboard'@'localhost';
-
-If MySQL runs on another server, replace localhost with the IP address of this server.
-
-EOF
-    confirm "Are the database and the user ready?" || {
-        echo "Nothing was changed. Run this script again when they are ready."
-        exit 0
-    }
+    echo "GoBoard needs MySQL 8.0.19 or later (not MariaDB), with a database and a user created in advance."
 
     while true; do
         echo
@@ -177,7 +163,7 @@ Listening on:  127.0.0.1:8080
 Configuration: $CONF
 Log:           journalctl -u goboard -f
 
-Next, set up a reverse proxy with HTTPS: $REPO#3-set-up-https
+Next, set up a reverse proxy with HTTPS: https://www.yougotme.cc/en/goboard/tutorial/install
 EOF
 }
 
