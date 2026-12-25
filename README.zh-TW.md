@@ -35,39 +35,17 @@ CREATE USER 'goboard'@'localhost' IDENTIFIED BY 'your-password';
 GRANT ALL ON goboard.* TO 'goboard'@'localhost';
 ```
 
-### 2. 下載程式
+### 2. 安裝 GoBoard
 
-arm64 伺服器把 `amd64` 換成 `arm64`。
-
-```bash
-curl -fL https://github.com/vaxilu/GoBoard/releases/latest/download/goboard-linux-amd64.tar.gz | tar -xz -C /usr/local
-useradd --system --shell /usr/sbin/nologin goboard
-install -D -o root -g goboard -m 640 /usr/local/goboard/goboard.env /etc/goboard/goboard.env
-cp /usr/local/goboard/goboard.service /etc/systemd/system/
-```
-
-### 3. 修改設定
-
-編輯 `/etc/goboard/goboard.env`，至少填寫兩項：
-
-- `GOBOARD_JWT_SECRET`：用 `openssl rand -hex 32` 產生
-- `GOBOARD_DSN`：把 `password` 換成第 1 步的資料庫密碼
-
-### 4. 啟動服務
-
-把 `admin@example.com` 換成自己的電子郵件地址。
+依照指令碼的提示填寫 MySQL 連線資訊和管理員電子郵件地址，指令碼會安裝並啟動 GoBoard：
 
 ```bash
-systemctl daemon-reload
-systemctl enable --now goboard
-set -a; . /etc/goboard/goboard.env; set +a
-/usr/local/goboard/goboard create-admin admin@example.com
-/usr/local/goboard/goboard admin-path
+bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/GoBoard/main/install.sh)
 ```
 
-最後兩條指令分別顯示管理員密碼（在 `密码：` 之後）和後台路徑。
+請保存指令碼顯示的管理員密碼和後台路徑。
 
-### 5. 設定 HTTPS
+### 3. 設定 HTTPS
 
 面板只監聽本機的 8080 連接埠，用 nginx 對外提供服務：
 
@@ -157,15 +135,13 @@ gunzip -c /var/backups/goboard/<file>.sql.gz | mysql -u root -p --default-charac
 
 ## 更新
 
-先備份資料庫。新版本啟動時會自動更新資料表結構。
+重新執行安裝指令碼即可。現有設定保持不變，新版本啟動時會自動更新資料表結構。
 
 ```bash
-curl -fL https://github.com/vaxilu/GoBoard/releases/latest/download/goboard-linux-amd64.tar.gz -o /tmp/goboard.tar.gz
-systemctl stop goboard
-rm -rf /usr/local/goboard
-tar -xzf /tmp/goboard.tar.gz -C /usr/local
-systemctl start goboard
+bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/GoBoard/main/install.sh)
 ```
+
+設定了 `GOBOARD_BACKUP_DIR` 時，指令碼會先備份資料庫；沒有設定時，請先自行備份。
 
 ## 維護指令
 

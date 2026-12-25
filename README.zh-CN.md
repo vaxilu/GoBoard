@@ -35,39 +35,17 @@ CREATE USER 'goboard'@'localhost' IDENTIFIED BY 'your-password';
 GRANT ALL ON goboard.* TO 'goboard'@'localhost';
 ```
 
-### 2. 下载程序
+### 2. 安装 GoBoard
 
-arm64 服务器把 `amd64` 换成 `arm64`。
-
-```bash
-curl -fL https://github.com/vaxilu/GoBoard/releases/latest/download/goboard-linux-amd64.tar.gz | tar -xz -C /usr/local
-useradd --system --shell /usr/sbin/nologin goboard
-install -D -o root -g goboard -m 640 /usr/local/goboard/goboard.env /etc/goboard/goboard.env
-cp /usr/local/goboard/goboard.service /etc/systemd/system/
-```
-
-### 3. 修改配置
-
-编辑 `/etc/goboard/goboard.env`，至少填写两项：
-
-- `GOBOARD_JWT_SECRET`：用 `openssl rand -hex 32` 生成
-- `GOBOARD_DSN`：把 `password` 换成第 1 步的数据库密码
-
-### 4. 启动服务
-
-把 `admin@example.com` 换成自己的邮箱。
+按脚本的提示填写 MySQL 连接信息和管理员邮箱，脚本会安装并启动 GoBoard：
 
 ```bash
-systemctl daemon-reload
-systemctl enable --now goboard
-set -a; . /etc/goboard/goboard.env; set +a
-/usr/local/goboard/goboard create-admin admin@example.com
-/usr/local/goboard/goboard admin-path
+bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/GoBoard/main/install.sh)
 ```
 
-最后两条命令分别显示管理员密码（在 `密码：` 之后）和后台路径。
+请保存脚本显示的管理员密码和后台路径。
 
-### 5. 配置 HTTPS
+### 3. 配置 HTTPS
 
 面板只监听本机的 8080 端口，用 nginx 对外提供服务：
 
@@ -157,15 +135,13 @@ gunzip -c /var/backups/goboard/<file>.sql.gz | mysql -u root -p --default-charac
 
 ## 更新
 
-先备份数据库。新版本启动时自动更新表结构。
+重新运行安装脚本即可。现有配置保持不变，新版本启动时自动更新表结构。
 
 ```bash
-curl -fL https://github.com/vaxilu/GoBoard/releases/latest/download/goboard-linux-amd64.tar.gz -o /tmp/goboard.tar.gz
-systemctl stop goboard
-rm -rf /usr/local/goboard
-tar -xzf /tmp/goboard.tar.gz -C /usr/local
-systemctl start goboard
+bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/GoBoard/main/install.sh)
 ```
+
+设置了 `GOBOARD_BACKUP_DIR` 时，脚本会先备份数据库；没有设置时，请先自行备份。
 
 ## 维护命令
 

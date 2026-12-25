@@ -35,39 +35,17 @@ CREATE USER 'goboard'@'localhost' IDENTIFIED BY 'your-password';
 GRANT ALL ON goboard.* TO 'goboard'@'localhost';
 ```
 
-### 2. Download GoBoard
+### 2. Install GoBoard
 
-On an arm64 server, replace `amd64` with `arm64`.
-
-```bash
-curl -fL https://github.com/vaxilu/GoBoard/releases/latest/download/goboard-linux-amd64.tar.gz | tar -xz -C /usr/local
-useradd --system --shell /usr/sbin/nologin goboard
-install -D -o root -g goboard -m 640 /usr/local/goboard/goboard.env /etc/goboard/goboard.env
-cp /usr/local/goboard/goboard.service /etc/systemd/system/
-```
-
-### 3. Edit the configuration
-
-Open `/etc/goboard/goboard.env` and set at least these two values:
-
-- `GOBOARD_JWT_SECRET`: generate it with `openssl rand -hex 32`
-- `GOBOARD_DSN`: replace `password` with the database password from step 1
-
-### 4. Start the service
-
-Replace `admin@example.com` with your own email address.
+The script asks for the MySQL connection and the administrator email, then installs and starts GoBoard:
 
 ```bash
-systemctl daemon-reload
-systemctl enable --now goboard
-set -a; . /etc/goboard/goboard.env; set +a
-/usr/local/goboard/goboard create-admin admin@example.com
-/usr/local/goboard/goboard admin-path
+bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/GoBoard/main/install.sh)
 ```
 
-The last two commands print the administrator password (after `密码：`) and the admin path.
+Save the administrator password and the admin path it prints.
 
-### 5. Set up HTTPS
+### 3. Set up HTTPS
 
 GoBoard only listens on port 8080 of the local machine. Put nginx in front of it:
 
@@ -157,15 +135,13 @@ Then change the database name in `GOBOARD_DSN` to `goboard_restored` and run `sy
 
 ## Updating
 
-Back up the database first. The tables are updated automatically when the new version starts.
+Run the installation script again. It keeps the configuration, and the tables are updated automatically when the new version starts.
 
 ```bash
-curl -fL https://github.com/vaxilu/GoBoard/releases/latest/download/goboard-linux-amd64.tar.gz -o /tmp/goboard.tar.gz
-systemctl stop goboard
-rm -rf /usr/local/goboard
-tar -xzf /tmp/goboard.tar.gz -C /usr/local
-systemctl start goboard
+bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/GoBoard/main/install.sh)
 ```
+
+The script backs up the database first if `GOBOARD_BACKUP_DIR` is set. Otherwise, back it up yourself before updating.
 
 ## Commands
 

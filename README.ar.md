@@ -41,47 +41,21 @@ GRANT ALL ON goboard.* TO 'goboard'@'localhost';
 
 </div>
 
-### 2. تنزيل GoBoard
+### 2. تثبيت GoBoard
 
-على خوادم arm64، استبدل <span dir="ltr">`amd64`</span> بـ <span dir="ltr">`arm64`</span>.
-
-<div dir="ltr">
-
-```bash
-curl -fL https://github.com/vaxilu/GoBoard/releases/latest/download/goboard-linux-amd64.tar.gz | tar -xz -C /usr/local
-useradd --system --shell /usr/sbin/nologin goboard
-install -D -o root -g goboard -m 640 /usr/local/goboard/goboard.env /etc/goboard/goboard.env
-cp /usr/local/goboard/goboard.service /etc/systemd/system/
-```
-
-</div>
-
-### 3. تعديل الإعدادات
-
-افتح الملف <span dir="ltr">`/etc/goboard/goboard.env`</span> واضبط هاتين القيمتين على الأقل:
-
-- المتغير <span dir="ltr">`GOBOARD_JWT_SECRET`</span>: أنشئ قيمته بالأمر <span dir="ltr">`openssl rand -hex 32`</span>
-- المتغير <span dir="ltr">`GOBOARD_DSN`</span>: استبدل <span dir="ltr">`password`</span> بكلمة مرور قاعدة البيانات من الخطوة 1
-
-### 4. تشغيل الخدمة
-
-استبدل <span dir="ltr">`admin@example.com`</span> ببريدك الإلكتروني.
+يطلب السكربت بيانات الاتصال بقاعدة MySQL والبريد الإلكتروني للمسؤول، ثم يثبّت GoBoard ويشغّله:
 
 <div dir="ltr">
 
 ```bash
-systemctl daemon-reload
-systemctl enable --now goboard
-set -a; . /etc/goboard/goboard.env; set +a
-/usr/local/goboard/goboard create-admin admin@example.com
-/usr/local/goboard/goboard admin-path
+bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/GoBoard/main/install.sh)
 ```
 
 </div>
 
-يعرض آخر أمرين كلمة مرور المسؤول (بعد <span dir="ltr">`密码：`</span>) ومسار لوحة الإدارة.
+احفظ كلمة مرور المسؤول ومسار لوحة الإدارة اللذين يعرضهما السكربت.
 
-### 5. إعداد HTTPS
+### 3. إعداد HTTPS
 
 يستمع GoBoard على المنفذ 8080 من الجهاز المحلي فقط، لذلك ضع nginx أمامه:
 
@@ -187,19 +161,17 @@ gunzip -c /var/backups/goboard/<file>.sql.gz | mysql -u root -p --default-charac
 
 ## التحديث
 
-أنشئ نسخة احتياطية من قاعدة البيانات أولًا. تُحدَّث الجداول تلقائيًا عند تشغيل الإصدار الجديد.
+شغّل سكربت التثبيت مرة أخرى. تبقى الإعدادات الحالية كما هي، وتُحدَّث جداول قاعدة البيانات تلقائيًا عند بدء تشغيل الإصدار الجديد.
 
 <div dir="ltr">
 
 ```bash
-curl -fL https://github.com/vaxilu/GoBoard/releases/latest/download/goboard-linux-amd64.tar.gz -o /tmp/goboard.tar.gz
-systemctl stop goboard
-rm -rf /usr/local/goboard
-tar -xzf /tmp/goboard.tar.gz -C /usr/local
-systemctl start goboard
+bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/GoBoard/main/install.sh)
 ```
 
 </div>
+
+إذا كان المتغير <span dir="ltr">`GOBOARD_BACKUP_DIR`</span> مضبوطًا، ينشئ السكربت نسخة احتياطية من قاعدة البيانات أولًا. وإلا فأنشئ نسخة احتياطية بنفسك قبل التحديث.
 
 ## أوامر الصيانة
 
