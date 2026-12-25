@@ -52,7 +52,7 @@ jobs:
             (cd backend && GOARCH=$arch go build -trimpath -ldflags "-s -w -X main.Version=$GITHUB_REF_NAME" -o "$out/goboard" ./cmd/goboard)
             cp -r front/apps/user/dist "$out/web/user"
             cp -r front/apps/admin/dist "$out/web/admin"
-            cp goboard.service LICENSE LICENSE-xboard "$RUNNER_TEMP/THIRD-PARTY-LICENSES.txt" "$out/"
+            cp goboard.service LICENSE "$RUNNER_TEMP/THIRD-PARTY-LICENSES.txt" "$out/"
             sed 's|^GOBOARD_WEB_DIR=.*|GOBOARD_WEB_DIR=/usr/local/goboard/web|' backend/.env.example > "$out/goboard.env"
             tar --owner=0 --group=0 -czf "dist/goboard-linux-$arch.tar.gz" -C "dist/$arch" goboard
           done
