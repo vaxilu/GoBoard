@@ -29,6 +29,8 @@ const usage = `用法：
                                   删除注册超过指定天数、从未登录，且没有套餐、流量、余额、订单和其他记录的用户，--yes 跳过确认
   goboard reset-subscriptions [--after ID]
                                   更换全部用户的订阅地址和 UUID，--after 只处理 ID 更大的用户，用于中断后继续
+  goboard import [--yes]          从 Xboard 或 v2board 导入数据，不加 --yes 时只检查。
+                                  用环境变量 GOBOARD_IMPORT_FROM 指定旧面板的 MySQL 连接串或 SQLite 文件
   goboard admin-path              查看后台路径
   goboard reset-admin-path        重新生成后台路径，并取消后台域名和“只允许通过用户端网址访问”
   goboard version                 查看版本`

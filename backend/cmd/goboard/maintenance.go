@@ -14,6 +14,7 @@ import (
 	"syscall"
 
 	"goboard/internal/config"
+	"goboard/internal/legacy"
 	"goboard/internal/service"
 	"goboard/internal/store"
 )
@@ -39,6 +40,9 @@ func maintenanceCommand(args []string) func() error {
 		after := flags.Int64("after", 0, "")
 		valid = func() bool { return *after >= 0 }
 		command = func() error { return resetSubscriptions(*after) }
+	case "import":
+		confirmed := flags.Bool("yes", false, "")
+		command = func() error { return importLegacy(*confirmed) }
 	default:
 		return nil
 	}
@@ -89,10 +93,16 @@ func runBackup() error {
 }
 
 func withUsers(run func(ctx context.Context, users *service.Users) error) error {
+	return withStore(func(ctx context.Context, s *store.Store) error { return run(ctx, service.NewUsers(s, nil)) })
+}
+
+func withStore(run func(ctx context.Context, s *store.Store) error) error {
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
+	// 导入等大事务的提交和回滚可能超过一分钟，不限读写时间，需要时按 Ctrl+C 结束
+	cfg.MySQL.ReadTimeout, cfg.MySQL.WriteTimeout = 0, 0
 	ctx, stop := interruptible()
 	defer stop()
 	s, err := store.Open(ctx, cfg.MySQL, cfg.MaxDBConns)
@@ -100,7 +110,7 @@ func withUsers(run func(ctx context.Context, users *service.Users) error) error 
 		return err
 	}
 	defer s.DB.Close()
-	return run(ctx, service.NewUsers(s, nil))
+	return run(ctx, s)
 }
 
 func clearUsers(days int, confirmed bool) error {
@@ -148,6 +158,45 @@ func resetSubscriptions(after int64) error {
 			fmt.Printf("没有全部完成。只更换剩余的用户：goboard reset-subscriptions --after %d\n不加 --after 时，已更换的用户会再次更换\n", ids[done-1])
 		}
 		return err
+	})
+}
+
+// importLegacy 从 Xboard 或 v2board 导入数据，confirmed 为假时只检查。连接串含有密码，因此从环境变量读取。
+func importLegacy(confirmed bool) error {
+	from := os.Getenv("GOBOARD_IMPORT_FROM")
+	if from == "" {
+		return errors.New("请用环境变量 GOBOARD_IMPORT_FROM 指定旧面板的 MySQL 连接串或 SQLite 文件")
+	}
+	return withStore(func(ctx context.Context, s *store.Store) error {
+		settings, err := service.NewSettingsStore(ctx, s)
+		if err != nil {
+			return err
+		}
+		source, err := legacy.Open(ctx, from)
+		if err != nil {
+			return err
+		}
+		defer source.Close()
+		report, err := service.NewImporter(s, settings).Run(ctx, source, confirmed)
+		if err != nil {
+			return err
+		}
+		for _, c := range report.Counts {
+			fmt.Printf("%s：共 %d，导入 %d\n", c.Name, c.Read, c.Imported)
+		}
+		if len(report.Notes) > 0 {
+			fmt.Println("\n需要注意：")
+		}
+		for _, n := range report.Notes {
+			fmt.Printf("- %s：%d 个，如%s\n", n.Text, n.Count, strings.Join(n.Examples, "、"))
+		}
+		fmt.Println("\n不会导入：路由规则、节点证书、支付方式、系统设置、礼品卡、流量统计")
+		if confirmed {
+			fmt.Println("\n导入完成，请启动面板")
+		} else {
+			fmt.Println("\n以上是检查结果，没有写入数据。确认后加上 --yes 导入")
+		}
+		return nil
 	})
 }
 

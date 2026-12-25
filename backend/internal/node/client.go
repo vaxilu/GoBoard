@@ -52,6 +52,9 @@ var (
 	portsPattern = regexp.MustCompile(`^([0-9]{1,5})-([0-9]{1,5})$`)
 )
 
+// ValidFingerprint 判断是否为支持的 uTLS 指纹。
+func ValidFingerprint(name string) bool { return slices.Contains(fingerprints, name) }
+
 // applicable 只保留对该配置有意义的字段。
 func (c Client) applicable(p Protocol, config Config) Client {
 	tls, reality := config.UsesTLS(p), config.TLSType == TLSReality

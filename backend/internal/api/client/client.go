@@ -24,8 +24,10 @@ type Handler struct {
 // Register 注册订阅路由。第一段路径由系统设置决定，可以随时修改，所以在处理时比较。
 func (h *Handler) Register(r *gin.Engine) {
 	private := r.Group("/:path/:token", h.checkPath)
-	private.GET("", h.subscribe)
+	private.GET("", func(c *gin.Context) { h.subscribe(c, c.Param("token")) })
 	private.GET("/app-version", httpx.Handler(h.appVersion).Gin)
+	// Xboard 与 v2board 的订阅地址，从它们迁移来的用户不需要重新导入订阅
+	r.GET("/api/v1/client/subscribe", func(c *gin.Context) { h.subscribe(c, c.Query("token")) })
 }
 
 func (h *Handler) checkPath(c *gin.Context) {
@@ -34,13 +36,13 @@ func (h *Handler) checkPath(c *gin.Context) {
 	}
 }
 
-func (h *Handler) subscribe(c *gin.Context) {
+func (h *Handler) subscribe(c *gin.Context, token string) {
 	client, known := subscribe.Detect(c.Query("flag"), c.Request.UserAgent())
 	if !known && isBrowser(c.Request) {
 		c.Data(http.StatusOK, "text/plain; charset=utf-8", []byte("这是订阅地址，请在代理客户端中导入，不要发给他人。\nThis is a subscription link. Import it in your proxy client and keep it private.\n"))
 		return
 	}
-	user, err := h.Subscriptions.ByToken(c.Request.Context(), c.Param("token"), c.ClientIP())
+	user, err := h.Subscriptions.ByToken(c.Request.Context(), token, c.ClientIP())
 	if err != nil {
 		httpx.Abort(c, err)
 		return

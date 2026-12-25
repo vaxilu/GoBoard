@@ -33,10 +33,13 @@ func NewInvites(s *store.Store, settings *SettingsStore) *Invites {
 // inviteCodeLength 个 base32 字符共 50 位随机数，无法逐个猜测
 const inviteCodeLength = 10
 
+// maxInviteCodeLength 是数据库列的长度，从旧面板导入的邀请码长度不同
+const maxInviteCodeLength = 32
+
 // normalizeInviteCode 整理用户填写的邀请码，不可能存在的返回空串，其中非 ASCII 字符会触发数据库的字符集冲突。
 func normalizeInviteCode(code string) string {
 	code = strings.ToUpper(strings.TrimSpace(code))
-	if len(code) != inviteCodeLength || !isVisibleASCII(code) {
+	if len(code) > maxInviteCodeLength || !isVisibleASCII(code) {
 		return ""
 	}
 	return code
