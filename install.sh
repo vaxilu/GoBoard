@@ -193,7 +193,7 @@ upgrade() {
 main() {
     [[ $EUID -eq 0 ]] || die "please run this script as root"
     [[ -d /run/systemd/system ]] || die "only systems running systemd are supported"
-    [[ -t 0 ]] || die "please run this script in a terminal: bash <(curl -Ls https://raw.githubusercontent.com/vaxilu/GoBoard/main/install.sh)"
+    [[ -t 0 ]] || die "please run this script in a terminal: bash <(curl -fLs https://raw.githubusercontent.com/vaxilu/GoBoard/main/install.sh)"
     if [[ -e $CONF ]]; then
         upgrade
     else
