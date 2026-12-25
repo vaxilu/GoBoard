@@ -9,7 +9,6 @@
     "build": "pnpm -r build",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r test && node scripts/i18n.mjs",
-    "e2e": "pnpm --filter @goboard/e2e e2e",
     "i18n:missing": "node scripts/i18n.mjs missing",
     "i18n:fix": "node scripts/i18n.mjs fix",
     "doc:html": "node scripts/doc.mjs",
