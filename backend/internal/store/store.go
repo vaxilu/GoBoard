@@ -73,6 +73,13 @@ func Migrate(ctx context.Context, cfg *mysql.Config) error {
 	}
 	conn := sql.OpenDB(connector)
 	defer conn.Close()
+	var version serverVersion
+	if err := conn.QueryRowContext(ctx, "SELECT VERSION()").Scan(&version); err != nil {
+		return err
+	}
+	if err := version.check(); err != nil {
+		return err
+	}
 	provider, err := newProvider(conn)
 	if err != nil {
 		return err
@@ -94,6 +101,20 @@ func Migrate(ctx context.Context, cfg *mysql.Config) error {
 			return err
 		}
 	}
+}
+
+// serverVersion 是 SELECT VERSION() 的结果，如 8.0.36-0ubuntu0.22.04.1。
+type serverVersion string
+
+// check 要求 MySQL 8.0.19 以上。
+func (v serverVersion) check() error {
+	var major, minor, patch int
+	_, err := fmt.Sscanf(string(v), "%d.%d.%d", &major, &minor, &patch)
+	if err != nil || strings.Contains(string(v), "MariaDB") ||
+		slices.Compare([]int{major, minor, patch}, []int{8, 0, 19}) < 0 {
+		return fmt.Errorf("需要 MySQL 8.0.19 以上版本（不支持 MariaDB），当前版本是 %s", v)
+	}
+	return nil
 }
 
 // alreadyApplied 判断失败的迁移是否其实已经生效。MySQL 的 DDL 立即提交，在记录版本之前中断时，

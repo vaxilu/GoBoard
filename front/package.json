@@ -11,6 +11,7 @@
     "test": "pnpm -r test && node scripts/i18n.mjs",
     "i18n:missing": "node scripts/i18n.mjs missing",
     "i18n:fix": "node scripts/i18n.mjs fix",
+    "shots": "pnpm --filter @goboard/e2e shots",
     "doc:html": "node scripts/doc.mjs",
     "doc:serve": "node scripts/doc.mjs serve"
   },
