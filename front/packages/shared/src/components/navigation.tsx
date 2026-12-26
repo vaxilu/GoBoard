@@ -121,7 +121,7 @@ export function NavigationList({
                 })}
                 onClick={onNavigate}
                 className={cn(
-                  "flex min-h-11 items-center gap-3 rounded-lg px-3 py-1.5 text-sm hover:bg-sidebar-accent aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium compact:min-h-9 [&[aria-current=page]_svg]:text-primary",
+                  "flex min-h-11 items-center gap-3 rounded-lg px-3 py-1.5 text-sm hover:bg-sidebar-accent aria-[current=page]:bg-sidebar-accent aria-[current=page]:font-medium aria-[current=page]:text-sidebar-accent-foreground compact:min-h-9 [&[aria-current=page]_svg]:text-primary",
                   hint && "relative"
                 )}
               >

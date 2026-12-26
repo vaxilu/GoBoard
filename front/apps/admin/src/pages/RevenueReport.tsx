@@ -10,7 +10,7 @@ import { SeriesChart } from "@goboard/shared/components/series-chart"
 import { StatCard } from "@goboard/shared/components/stat-card"
 import { Toast } from "@goboard/shared/components/toast"
 import { useAction } from "@goboard/shared/hooks/use-action"
-import { useAutoRefresh, useQuery } from "@goboard/shared/hooks/use-query"
+import type { Query } from "@goboard/shared/hooks/use-query"
 import { ApiError } from "@goboard/shared/lib/api-client"
 import { DateTime } from "@goboard/shared/lib/date-time"
 import { I18n, t } from "@goboard/shared/lib/i18n"
@@ -19,6 +19,8 @@ import { statsApi, type RevenueDay } from "../api/stats"
 import { useListParams } from "../use-list-params"
 import { RankCard } from "./RankCard"
 
+export const revenuePeriods = [7, 30, 90, 180, 365]
+
 export interface ReportProps {
   range: DateRange
   // 服务器的日期，读取完成前为空
@@ -26,10 +28,13 @@ export interface ReportProps {
   onRange: (range: DateRange) => void
 }
 
-export function RevenueReport({ range, today, onRange }: ReportProps) {
+export function RevenueReport({
+  range,
+  today,
+  onRange,
+  revenue,
+}: ReportProps & { revenue: Query<RevenueDay[]> }) {
   const key = DateRanges.format(range)
-  const revenue = useQuery((signal) => statsApi.revenue(range, signal), key)
-  useAutoRefresh(revenue, false, 60_000)
   const { params, setFilter } = useListParams()
   const counting = params.get("metric") === "count"
   const { pending, run } = useAction()
@@ -42,7 +47,7 @@ export function RevenueReport({ range, today, onRange }: ReportProps) {
       <div className="grid gap-3 sm:flex sm:flex-wrap sm:items-start">
         <DateRangeField
           label={t("时间范围")}
-          presets={[7, 30, 90, 180, 365]}
+          presets={revenuePeriods}
           value={range}
           today={today}
           onChange={onRange}

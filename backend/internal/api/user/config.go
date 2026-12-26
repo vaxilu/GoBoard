@@ -31,9 +31,10 @@ type config struct {
 }
 
 type appearance struct {
-	ThemeColor    service.ThemeColor `json:"theme_color"`
-	BackgroundURL string             `json:"background_url"`
-	CustomHTML    string             `json:"custom_html"`
+	AllowCustomTheme bool               `json:"allow_custom_theme"`
+	ThemeColor       service.ThemeColor `json:"theme_color"`
+	BackgroundURL    string             `json:"background_url"`
+	CustomHTML       string             `json:"custom_html"`
 }
 
 func (h *Handler) config(*gin.Context) (any, error) { return PublicConfig(h.Settings.Get()), nil }
@@ -46,7 +47,7 @@ func PublicConfig(s *service.Settings) any {
 		EmailVerificationEnabled: s.Safe.EmailVerificationEnabled, LoginByMailLink: s.Safe.LoginByMailLink,
 		PasswordResetEnabled: s.Email.Host != "", RemindEnabled: s.Email.RemindEnabled,
 		EmailSuffixes: []string{}, Currency: s.Site.Currency, CurrencySymbol: s.Site.CurrencySymbol,
-		Appearance: appearance{s.Appearance.ThemeColor, s.Appearance.BackgroundURL, s.Appearance.CustomHTML},
+		Appearance: appearance{s.Appearance.AllowCustomTheme, s.Appearance.ThemeColor, s.Appearance.BackgroundURL, s.Appearance.CustomHTML},
 	}
 	if s.Safe.EmailSuffixWhitelistEnabled {
 		out.EmailSuffixes = s.Safe.EmailSuffixWhitelist

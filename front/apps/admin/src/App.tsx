@@ -4,6 +4,7 @@ import {
   SignedIn,
   SignedOut,
 } from "@goboard/shared/components/session"
+import { ThemeProvider } from "@goboard/shared/components/theme-provider"
 import { Toaster } from "@goboard/shared/components/toast"
 import { useQuery } from "@goboard/shared/hooks/use-query"
 import { t } from "@goboard/shared/lib/i18n"
@@ -101,7 +102,7 @@ export function App() {
   }, [i18n.language, site])
 
   return (
-    <>
+    <ThemeProvider color="#4F46E5" storageKey="goboard.admin.theme">
       <SiteSettingsContext value={{ site, reload }}>
         <Suspense fallback={<Loading />}>
           <Routes>
@@ -130,6 +131,6 @@ export function App() {
         </Suspense>
       </SiteSettingsContext>
       <Toaster />
-    </>
+    </ThemeProvider>
   )
 }

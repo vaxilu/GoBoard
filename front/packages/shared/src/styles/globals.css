@@ -54,8 +54,8 @@
 }
 
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  --background: #f6f7fb;
+  --foreground: #111827;
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
@@ -77,7 +77,7 @@
   --chart-3: #00b894;
   --chart-4: #f2a600;
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
+  --sidebar: var(--card);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-accent: oklch(0.97 0 0);
   --sidebar-accent-foreground: oklch(0.205 0 0);
@@ -85,9 +85,9 @@
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
+  --background: #0f1117;
   --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
+  --card: #181b24;
   --card-foreground: oklch(0.985 0 0);
   --popover: oklch(0.205 0 0);
   --popover-foreground: oklch(0.985 0 0);
@@ -99,7 +99,7 @@
   --muted-foreground: oklch(0.708 0 0);
   --accent: oklch(0.269 0 0);
   --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
+  --destructive: oklch(0.78 0.15 22.216);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 40%);
   --ring: oklch(0.7 0.15 255);
@@ -107,15 +107,51 @@
   --chart-2: #e76624;
   --chart-3: #00a888;
   --chart-4: #d28e05;
-  --sidebar: oklch(0.205 0 0);
+  --sidebar: var(--card);
   --sidebar-foreground: oklch(0.985 0 0);
   --sidebar-accent: oklch(0.269 0 0);
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
 }
 
-/* 主题色由站点配置决定，只改强调色；图表与状态颜色不随主题变化。
-   data-theme 也可以写在页面中的某个元素上，用于预览 */
+/* 预览和礼品卡可在局部覆盖页面主题。 */
+[data-theme="default"] {
+  --primary: oklch(0.205 0 0);
+}
+[data-theme="default"]:is(.dark, .dark *) {
+  --primary: oklch(0.922 0 0);
+}
+
+/* 限制亮度，保证浅色按钮上的白字和深色按钮上的黑字可读。 */
+@supports not (color: oklch(from red l c h)) {
+  [data-theme^="#"] {
+    --primary: color-mix(in srgb, var(--theme-color) 40%, black);
+    --ring: var(--primary);
+  }
+  [data-theme^="#"]:is(.dark, .dark *) {
+    --primary: color-mix(in srgb, var(--theme-color) 35%, white);
+  }
+}
+
+@supports (color: oklch(from red l c h)) {
+  [data-theme^="#"] {
+    --primary: oklch(from var(--theme-color) min(l, 0.50) min(c, 0.24) h);
+    --ring: var(--primary);
+  }
+  [data-theme^="#"]:is(.dark, .dark *) {
+    --primary: oklch(from var(--theme-color) max(l, 0.79) min(c, 0.14) h);
+  }
+}
+
+[data-theme] {
+  --sidebar-accent: color-mix(in oklab, var(--primary) 10%, var(--sidebar));
+  --sidebar-accent-foreground: var(--primary);
+  --chart-1: var(--primary);
+  @supports (color: oklch(from red l c h)) {
+    --chart-2: oklch(from var(--primary) 0.72 0.13 calc(h - 105));
+  }
+}
+
 [data-theme="blue"] {
   --primary: oklch(0.5 0.18 257);
   --ring: oklch(0.55 0.2 257);

@@ -21,7 +21,8 @@ export interface SiteConfig {
     site_key: string
   } | null
   appearance: {
-    theme_color: ThemeColor
+    theme_color: ThemeColor | `#${string}`
+    allow_custom_theme: boolean
     background_url: string
     custom_html: string
   }

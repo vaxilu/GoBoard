@@ -4,7 +4,7 @@ import { EmptyState } from "@goboard/shared/components/empty-state"
 import { Details, PageHeader } from "@goboard/shared/components/page"
 import { QueryView } from "@goboard/shared/components/query-view"
 import {
-  OnlineBadge,
+  Badge,
   Tags,
   type SubscriptionStatus,
 } from "@goboard/shared/components/status-badge"
@@ -38,7 +38,9 @@ export function ServersPage() {
                         <bdi className="min-w-0 text-base font-medium wrap-anywhere">
                           {server.name}
                         </bdi>
-                        <OnlineBadge online={server.online} />
+                        <Badge tone={server.online ? "primary" : "warning"}>
+                          {server.online ? t("在线") : t("离线")}
+                        </Badge>
                       </div>
                       <p className="text-muted-foreground">
                         {protocolNames[server.protocol]} ·{" "}

@@ -2,9 +2,10 @@ import { Brand } from "@goboard/shared/components/brand"
 import { Button } from "@goboard/shared/components/button"
 import { Card, CardContent } from "@goboard/shared/components/card"
 import { SwitchField } from "@goboard/shared/components/fields"
+import { themeStyle } from "@goboard/shared/components/theme-provider"
 import { t } from "@goboard/shared/lib/i18n"
 
-import type { AppearanceSettings, SiteSettings } from "../../api/settings"
+import type { SiteSettings } from "../../api/settings"
 
 // 用尚未保存的主题色和背景图显示用户端登录页的示意，深浅色与管理端相同
 export function AppearancePreview({
@@ -12,7 +13,7 @@ export function AppearancePreview({
   background,
   site,
 }: {
-  theme: AppearanceSettings["theme_color"]
+  theme: string
   background: string
   site: SiteSettings
 }) {
@@ -22,12 +23,13 @@ export function AppearancePreview({
       aria-label={t("外观预览")}
       data-theme={theme}
       className="rounded-lg border bg-background bg-cover bg-center p-6 text-foreground sm:col-span-2"
-      style={
+      style={{
+        ...themeStyle(theme),
         // 与后端的校验一致，这些字符会截断 CSS
-        /^https:\/\/[^\s"'()\\]+$/.test(background)
-          ? { backgroundImage: `url("${background}")` }
-          : undefined
-      }
+        backgroundImage: /^https:\/\/[^\s"'()\\]+$/.test(background)
+          ? `url("${background}")`
+          : undefined,
+      }}
     >
       <Card inert className="mx-auto max-w-xs">
         <CardContent className="grid gap-3">

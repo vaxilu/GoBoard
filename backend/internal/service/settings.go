@@ -216,8 +216,9 @@ func (c ThemeColor) valid() bool {
 }
 
 type AppearanceSettings struct {
-	ThemeColor    ThemeColor `json:"theme_color"`
-	BackgroundURL string     `json:"background_url"`
+	AllowCustomTheme bool       `json:"allow_custom_theme"`
+	ThemeColor       ThemeColor `json:"theme_color"`
+	BackgroundURL    string     `json:"background_url"`
 	// CustomHTML 插入用户端页面底部，其中的脚本会执行
 	CustomHTML string `json:"custom_html"`
 	// ExternalOrigins 是自定义 HTML 可以加载内容的来源，形如 https://*.example.com
@@ -247,7 +248,7 @@ func defaultSettings() *Settings {
 			TicketNotifyEnabled: true, PaymentNotifyEnabled: true, ServerNotifyEnabled: true,
 			WelcomeText: defaultTelegramWelcome, HelpText: defaultTelegramHelp, GroupIDs: []string{},
 		},
-		Appearance: AppearanceSettings{ThemeColor: ThemeDefault, ExternalOrigins: []string{}},
+		Appearance: AppearanceSettings{ThemeColor: "#4F46E5", AllowCustomTheme: true, ExternalOrigins: []string{}},
 		Backup:     BackupSettings{Time: "03:30", Keep: 7},
 	}
 }
@@ -687,8 +688,10 @@ func (s *AppSettings) normalize() error {
 	)
 }
 
+var hexThemeColor = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
 func (s *AppearanceSettings) normalize() error {
-	if !s.ThemeColor.valid() {
+	if !s.ThemeColor.valid() && !hexThemeColor.MatchString(string(s.ThemeColor)) {
 		return httpx.Invalid("主题色不正确")
 	}
 	if len(s.CustomHTML) > 64<<10 {

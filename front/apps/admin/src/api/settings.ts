@@ -1,3 +1,4 @@
+import type { ThemeColor } from "@goboard/shared/components/theme-provider"
 import type { ResetMethod } from "@goboard/shared/lib/billing"
 
 import { client } from "./client"
@@ -119,7 +120,8 @@ export interface AppSettings {
 }
 
 export interface AppearanceSettings {
-  theme_color: "default" | "blue" | "darkblue" | "black" | "green"
+  theme_color: ThemeColor | `#${string}`
+  allow_custom_theme: boolean
   background_url: string
   custom_html: string
   external_origins: string[]

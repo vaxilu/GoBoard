@@ -1,10 +1,13 @@
-import { Languages, Monitor, Moon, Sun } from "lucide-react"
-import { useSyncExternalStore, type ReactNode } from "react"
+import { Popover } from "@base-ui/react/popover"
+import { Languages, Monitor, Moon, Palette, Sun } from "lucide-react"
+import { useContext, useSyncExternalStore, type ReactNode } from "react"
 import { cn } from "cn"
 
 import { Appearance, type AppearanceMode } from "../lib/appearance"
 import { I18n, languageNames, msg, t } from "../lib/i18n"
-import { buttonVariants } from "./button"
+import { menuPopupClass } from "./action-menu"
+import { Button, buttonVariants } from "./button"
+import { PersonalTheme, ThemePicker } from "./theme-provider"
 import { Toast } from "./toast"
 
 const modes: Record<AppearanceMode, string> = {
@@ -13,8 +16,8 @@ const modes: Record<AppearanceMode, string> = {
   system: msg("跟随系统"),
 }
 
-// 语言与外观两个按钮
 export function Preferences() {
+  const theme = useContext(PersonalTheme)
   const mode = useSyncExternalStore(Appearance.subscribe, Appearance.get)
 
   return (
@@ -42,6 +45,46 @@ export function Preferences() {
         ])}
         onChange={Appearance.set}
       />
+      {theme && (
+        <Popover.Root>
+          <Popover.Trigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon"
+                aria-label={t("主题色")}
+                title={t("主题色")}
+                className="text-primary"
+              />
+            }
+          >
+            <Palette />
+          </Popover.Trigger>
+          <Popover.Portal>
+            <Popover.Positioner className="z-60" sideOffset={6}>
+              <Popover.Popup
+                className={cn(
+                  menuPopupClass,
+                  "grid w-72 max-w-(--available-width) gap-3 p-4"
+                )}
+              >
+                <Popover.Title className="font-medium">{t("主题色")}</Popover.Title>
+                <ThemePicker
+                  value={theme.color}
+                  onChange={theme.set}
+                />
+                <Button
+                  variant="outline"
+                  disabled={!theme.custom}
+                  onClick={() => theme.set()}
+                >
+                  {t("恢复默认")}
+                </Button>
+              </Popover.Popup>
+            </Popover.Positioner>
+          </Popover.Portal>
+        </Popover.Root>
+      )}
     </>
   )
 }

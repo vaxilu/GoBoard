@@ -271,7 +271,7 @@ function Content<T>({
       {toolbar}
       <Card ref={frame} className="py-0">
         <table aria-label={label} className="w-full text-start text-sm">
-          <thead className="border-b text-muted-foreground">
+          <thead className="border-b bg-muted/70 text-muted-foreground">
             <tr>
               {selection && <td className="w-0 ps-1">{checkPage}</td>}
               {[title, ...columns].map((column) => (
@@ -290,7 +290,7 @@ function Content<T>({
           </thead>
           <tbody className="divide-y">
             {rows.map((row) => (
-              <tr key={rowKey(row)} data-row className="hover:bg-muted/50">
+              <tr key={rowKey(row)} data-row className="transition-colors hover:bg-primary/5">
                 {selection && <td className="w-0 ps-1">{checkRow(row)}</td>}
                 <th
                   scope="row"

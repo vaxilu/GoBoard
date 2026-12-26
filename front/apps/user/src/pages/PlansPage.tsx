@@ -13,6 +13,7 @@ import { useQuery } from "@goboard/shared/hooks/use-query"
 import { periodNames, type Period } from "@goboard/shared/lib/billing"
 import { t } from "@goboard/shared/lib/i18n"
 import { Money } from "@goboard/shared/lib/money"
+import { Package } from "lucide-react"
 import { Link } from "react-router"
 
 import { plansApi, type Plan } from "../api/plans"
@@ -101,10 +102,14 @@ function PlanCard({ plan, periods }: { plan: Plan; periods: Period[] }) {
   const [period] = periods
 
   return (
-    <Card className="h-full">
+    <Card className={plan.current ? "h-full ring-2 ring-primary" : "h-full"}>
       <CardHeader className="gap-2">
         <CardTitle className="min-w-0 wrap-anywhere">
-          <h2>
+          <h2 className="flex items-center gap-3 text-lg font-semibold">
+            <Package
+              aria-hidden
+              className="size-10 shrink-0 rounded-xl bg-primary/10 p-2 text-primary"
+            />
             <bdi>{plan.name}</bdi>
           </h2>
         </CardTitle>

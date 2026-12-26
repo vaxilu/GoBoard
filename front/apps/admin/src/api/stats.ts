@@ -30,6 +30,9 @@ export interface Overview {
   // 本月发放的佣金
   month_commission: Comparison
   new_users: Comparison
+  // 含今天在内的近 30 天，按服务器日期升序，流量为上下行之和
+  new_users_daily: number[]
+  traffic_daily: number[]
   waiting_tickets: number
   pending_commissions: number
   // 待审核的提现数

@@ -1,26 +1,59 @@
-import { useEffect, type ReactNode } from "react"
+import {
+  createContext,
+  useLayoutEffect,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react"
 
-const themeColors = ["default", "blue", "darkblue", "black", "green"] as const
+import { Appearance } from "../lib/appearance"
+import { hexTheme } from "./theme-color"
 
-export type ThemeColor = (typeof themeColors)[number]
+export { ThemePicker, themeStyle, type ThemeColor } from "./theme-color"
 
-// color 来自站点配置，加载完成前为 undefined，此时保留上次的颜色。
+export const PersonalTheme = createContext<{
+  color: string
+  custom: boolean
+  set: (value?: string) => void
+} | null>(null)
+
 // storageKey 与 index.html 中 data-theme-key 一致
 export function ThemeProvider({
   color,
   storageKey,
+  allowCustom = true,
   children,
 }: {
   color: string | undefined
   storageKey: string
+  allowCustom?: boolean
   children: ReactNode
 }) {
-  useEffect(() => {
-    if (color === undefined) return
-    const theme = themeColors.find((name) => name === color) ?? "default"
-    document.documentElement.dataset.theme = theme
-    localStorage.setItem(storageKey, theme)
-  }, [color, storageKey])
+  const key = storageKey + ".custom"
+  const preference = useSyncExternalStore(Appearance.subscribe, () =>
+    allowCustom ? localStorage.getItem(key) : null
+  )
+  const custom = preference && hexTheme.test(preference) ? preference : null
+  const theme = custom ?? color
 
-  return children
+  useLayoutEffect(() => {
+    if (theme === undefined) return
+    const root = document.documentElement
+    root.dataset.theme = theme
+    root.style.setProperty("--theme-color", hexTheme.test(theme) ? theme : "")
+    localStorage.setItem(storageKey, theme)
+  }, [theme, storageKey])
+
+  function set(value?: string) {
+    if (value) localStorage.setItem(key, value)
+    else localStorage.removeItem(key)
+    window.dispatchEvent(new Event("appearancechange"))
+  }
+
+  return (
+    <PersonalTheme
+      value={allowCustom && theme ? { color: theme, custom: !!custom, set } : null}
+    >
+      {children}
+    </PersonalTheme>
+  )
 }

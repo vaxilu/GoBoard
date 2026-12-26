@@ -12,8 +12,12 @@ export function Brand({
 }) {
   return (
     <span className={cn("flex min-w-0 items-center gap-2", className)}>
-      {logo && (
+      {logo ? (
         <img src={logo} alt="" className="size-6 shrink-0 object-contain" />
+      ) : name && (
+        <span aria-hidden className="grid size-7 shrink-0 place-items-center rounded-lg bg-primary font-bold text-primary-foreground">
+          {Array.from(name)[0]}
+        </span>
       )}
       <bdi className="truncate font-semibold">{name}</bdi>
     </span>

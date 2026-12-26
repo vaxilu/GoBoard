@@ -25,7 +25,7 @@ export function PlanInfo({ plan }: { plan: Plan }) {
         <ul className="flex flex-wrap gap-1.5">
           {plan.current && (
             <li>
-              <Badge tone="good">{t("当前套餐")}</Badge>
+              <Badge tone="primary">{t("当前套餐")}</Badge>
             </li>
           )}
           {plan.tags.map((tag) => (

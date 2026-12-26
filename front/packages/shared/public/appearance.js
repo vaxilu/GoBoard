@@ -14,7 +14,20 @@
   addEventListener("storage", apply)
   addEventListener("appearancechange", apply)
 
-  // 主题色来自站点配置，页面里没有写明时先用上次的值，配置加载后由 ThemeProvider 更新
   const { themeKey } = document.currentScript.dataset
-  if (themeKey) root.dataset.theme ??= localStorage.getItem(themeKey) ?? "default"
+  if (themeKey) {
+    const config = document.getElementById("site-config")
+    const hex = /^#[0-9a-f]{6}$/i
+    let theme = localStorage.getItem(themeKey) ?? "default"
+    if (config) {
+      const { appearance } = JSON.parse(config.textContent)
+      const custom = localStorage.getItem(themeKey + ".custom")
+      theme =
+        appearance.allow_custom_theme !== false && hex.test(custom)
+          ? custom
+          : appearance.theme_color
+    }
+    root.dataset.theme = theme
+    if (hex.test(theme)) root.style.setProperty("--theme-color", theme)
+  }
 }

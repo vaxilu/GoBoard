@@ -26,6 +26,7 @@ import { useQuery } from "@goboard/shared/hooks/use-query"
 import { I18n, t } from "@goboard/shared/lib/i18n"
 import { Money } from "@goboard/shared/lib/money"
 import { Paging } from "@goboard/shared/lib/paging"
+import { Clock, Coins, Users, Wallet } from "lucide-react"
 import { useId, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 
@@ -175,15 +176,22 @@ function Stats({
   return (
     <ul className="grid grid-cols-2 gap-3 md:gap-4 lg:grid-cols-4">
       <StatCard
+        icon={Wallet}
         label={t("佣金余额")}
         value={Money.format(data.commission_balance)}
       />
       <StatCard
+        icon={Clock}
         label={estimated ? t("确认中（预计）") : t("确认中")}
         value={Money.format(data.pending)}
       />
-      <StatCard label={t("累计佣金")} value={Money.format(data.earned)} />
       <StatCard
+        icon={Coins}
+        label={t("累计佣金")}
+        value={Money.format(data.earned)}
+      />
+      <StatCard
+        icon={Users}
         label={t("邀请的用户")}
         value={I18n.number(data.invitee_count)}
       />

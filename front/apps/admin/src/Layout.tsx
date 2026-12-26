@@ -104,7 +104,7 @@ export function Layout() {
     <div className="min-h-svh lg:flex">
       <SkipLink />
       <aside
-        className={`sticky top-0 flex h-svh shrink-0 flex-col gap-1 border-e bg-sidebar p-3 text-sidebar-foreground max-lg:hidden ${collapsed ? "w-17.25" : "w-56"}`}
+        className={`sticky top-0 flex h-svh shrink-0 flex-col gap-1 border-e bg-sidebar p-3 text-sidebar-foreground max-lg:hidden ${collapsed ? "w-17.25" : "w-66 compact:w-56"}`}
       >
         <div className="flex h-11 items-center justify-between gap-1">
           {!collapsed && (

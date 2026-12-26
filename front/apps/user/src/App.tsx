@@ -90,6 +90,7 @@ export function App({ initialConfig }: { initialConfig?: SiteConfig }) {
       <ThemeProvider
         color={config?.appearance.theme_color}
         storageKey="goboard.user.theme"
+        allowCustom={config?.appearance.allow_custom_theme !== false}
       >
         <SiteConfigContext value={config}>
           <PrivateConfigContext value={privateConfig}>

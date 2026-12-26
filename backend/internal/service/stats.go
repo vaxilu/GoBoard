@@ -80,16 +80,19 @@ func (p periods) compare(count func(from, to time.Time) (int64, error)) (c Compa
 	return c, err
 }
 
+const trendDays = 30
+
 type Overview struct {
 	// Today 是服务器时区的日期
 	Today        time.Time
 	TodayRevenue Comparison
 	MonthRevenue Comparison
 	// MonthCommission 是本月发放的佣金
-	MonthCommission    Comparison
-	NewUsers           Comparison
-	WaitingTickets     int64
-	PendingCommissions int64
+	MonthCommission             Comparison
+	NewUsers                    Comparison
+	NewUsersDaily, TrafficDaily [trendDays]int64
+	WaitingTickets              int64
+	PendingCommissions          int64
 	// PendingWithdrawals 是待审核的提现数
 	PendingWithdrawals int64
 	Users              db.UserTotalsRow
@@ -102,6 +105,16 @@ type Overview struct {
 	TotalTraffic               db.TotalTrafficRow
 }
 
+// 夏令时切换日可能分成两段，两个区间的注册人数需要累加。
+func (o *Overview) addNewUsers(day time.Time, count int64) {
+	if day.Month() == o.Today.Month() {
+		o.NewUsers.Current += count
+	}
+	if i := trendDays - 1 - int(o.Today.Sub(day)/(24*time.Hour)); i >= 0 {
+		o.NewUsersDaily[i] += count
+	}
+}
+
 func (s *Stats) Overview(ctx context.Context) (*Overview, error) {
 	now := s.now()
 	o := &Overview{Today: dateOf(now), OnlineUsers: s.tracker.OnlineUsers()}
@@ -110,9 +123,6 @@ func (s *Stats) Overview(ctx context.Context) (*Overview, error) {
 	}
 	commission := func(from, to time.Time) (int64, error) {
 		return s.store.CommissionBetween(ctx, db.CommissionBetweenParams{FromTime: from, ToTime: to})
-	}
-	newUsers := func(from, to time.Time) (int64, error) {
-		return s.store.CountNewUsers(ctx, db.CountNewUsersParams{FromTime: from, ToTime: to})
 	}
 	var err error
 	if o.TodayRevenue, err = dayPeriods(now).compare(revenue); err != nil {
@@ -125,8 +135,20 @@ func (s *Stats) Overview(ctx context.Context) (*Overview, error) {
 	if o.MonthCommission, err = month.compare(commission); err != nil {
 		return nil, err
 	}
-	if o.NewUsers, err = month.compare(newUsers); err != nil {
+	o.NewUsers.Previous, err = s.store.CountNewUsers(ctx, db.CountNewUsersParams{FromTime: month.previousStart, ToTime: month.previousEnd})
+	if err != nil {
 		return nil, err
+	}
+	// 一次取齐本月与近 30 天，31 日时月初只计入本月合计。
+	r := DayRange{From: o.Today.AddDate(0, 0, 1-max(o.Today.Day(), trendDays)), To: o.Today, loc: now.Location()}
+	for _, span := range r.spans() {
+		rows, err := s.store.DailyNewUsers(ctx, db.DailyNewUsersParams{OffsetSeconds: span.offset, FromTime: span.from, ToTime: span.to})
+		if err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			o.addNewUsers(row.Day, row.Count)
+		}
 	}
 	if o.WaitingTickets, err = s.store.CountWaitingTickets(ctx); err != nil {
 		return nil, err
@@ -153,11 +175,14 @@ func (s *Stats) Overview(ctx context.Context) (*Overview, error) {
 			o.OnlineServers++
 		}
 	}
-	days, err := s.Traffic(ctx, DayRange{From: o.Today.AddDate(0, 0, 1-o.Today.Day()), To: o.Today})
+	days, err := s.Traffic(ctx, r)
 	if err != nil {
 		return nil, err
 	}
-	for _, day := range days {
+	for i, day := range days[len(days)-trendDays:] {
+		o.TrafficDaily[i] = day.Upload + day.Download
+	}
+	for _, day := range days[len(days)-o.Today.Day():] {
 		o.MonthTraffic.Upload += day.Upload
 		o.MonthTraffic.Download += day.Download
 	}

@@ -1,9 +1,10 @@
 import {
   InputField,
-  SelectField,
+  SwitchField,
   TextareaField,
 } from "@goboard/shared/components/fields"
 import { TagsField } from "@goboard/shared/components/tags-field"
+import { ThemePicker } from "@goboard/shared/components/theme-provider"
 import { t } from "@goboard/shared/lib/i18n"
 import { useState } from "react"
 
@@ -21,20 +22,23 @@ export function AppearanceSettings({
   adminHost: string
   hosted: boolean
 }) {
+  const [theme, setTheme] = useState<string>(props.settings.theme_color)
   const [background, setBackground] = useState(props.settings.background_url)
   const [html, setHtml] = useState(props.settings.custom_html)
   return (
     <SettingsForm {...props}>
-      {(fields, draft) => (
+      {(fields) => (
         <>
           <Section title={t("用户端外观")}>
-            <SelectField label={t("主题色")} {...fields.value("theme_color")}>
-              <option value="default">{t("默认")}</option>
-              <option value="blue">{t("蓝色")}</option>
-              <option value="darkblue">{t("深蓝")}</option>
-              <option value="black">{t("黑色")}</option>
-              <option value="green">{t("绿色")}</option>
-            </SelectField>
+            <fieldset className="min-w-0 sm:col-span-2">
+              <legend className="mb-2 text-sm font-medium">{t("主题色")}</legend>
+              <ThemePicker value={theme} onChange={setTheme} />
+              <input type="hidden" name="theme_color" value={theme} />
+            </fieldset>
+            <SwitchField
+              label={t("允许用户自定义主题色")}
+              {...fields.checked("allow_custom_theme")}
+            />
             <InputField
               label={t("背景图网址")}
               {...fields.value("background_url")}
@@ -44,7 +48,7 @@ export function AppearanceSettings({
               onChange={(event) => setBackground(event.target.value.trim())}
             />
             <AppearancePreview
-              theme={draft.theme_color}
+              theme={theme}
               background={background}
               site={site}
             />

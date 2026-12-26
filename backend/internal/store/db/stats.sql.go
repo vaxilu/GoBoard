@@ -99,6 +99,47 @@ func (q *Queries) DailyCommission(ctx context.Context, arg DailyCommissionParams
 	return items, nil
 }
 
+const dailyNewUsers = `-- name: DailyNewUsers :many
+SELECT CAST(created_at + INTERVAL CAST(? AS SIGNED) SECOND AS DATE) AS day, COUNT(*) AS count
+FROM user
+WHERE created_at >= ? AND created_at < ?
+GROUP BY day
+`
+
+type DailyNewUsersParams struct {
+	OffsetSeconds int64
+	FromTime      time.Time
+	ToTime        time.Time
+}
+
+type DailyNewUsersRow struct {
+	Day   time.Time
+	Count int64
+}
+
+func (q *Queries) DailyNewUsers(ctx context.Context, arg DailyNewUsersParams) ([]DailyNewUsersRow, error) {
+	rows, err := q.db.QueryContext(ctx, dailyNewUsers, arg.OffsetSeconds, arg.FromTime, arg.ToTime)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DailyNewUsersRow{}
+	for rows.Next() {
+		var i DailyNewUsersRow
+		if err := rows.Scan(&i.Day, &i.Count); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, err
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const dailyRevenue = `-- name: DailyRevenue :many
 SELECT CAST(created_at + INTERVAL CAST(? AS SIGNED) SECOND AS DATE) AS day, CAST(SUM(amount) AS SIGNED) AS amount, COUNT(*) AS count
 FROM payment_transaction

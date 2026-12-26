@@ -21,7 +21,7 @@ import { navigation, type UserNavGroup, type UserNavItem } from "./navigation"
 import { usePrivateConfig, useSiteConfig } from "./site-config"
 
 const tabClass =
-  "relative flex h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-xs text-muted-foreground -outline-offset-2 aria-[current=page]:font-medium aria-[current=page]:text-foreground [&[aria-current=page]_svg]:text-primary"
+  "relative flex h-14 min-w-0 flex-col items-center justify-center gap-1 px-1 text-xs text-muted-foreground -outline-offset-2 aria-[current=page]:font-medium aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-primary"
 
 // 1024px 以上为侧栏；手机竖屏为底部栏加“更多”；介于两者之间用顶栏的菜单按钮打开抽屉
 export function Layout() {

@@ -21,6 +21,8 @@ type overview struct {
 	MonthRevenue       service.Comparison `json:"month_revenue"`
 	MonthCommission    service.Comparison `json:"month_commission"`
 	NewUsers           service.Comparison `json:"new_users"`
+	NewUsersDaily      []int64            `json:"new_users_daily"`
+	TrafficDaily       []int64            `json:"traffic_daily"`
 	WaitingTickets     int64              `json:"waiting_tickets"`
 	PendingCommissions int64              `json:"pending_commissions"`
 	PendingWithdrawals int64              `json:"pending_withdrawals"`
@@ -42,6 +44,7 @@ func (h *Handler) overview(c *gin.Context) (any, error) {
 	}
 	return overview{
 		Today: o.Today.Format(time.DateOnly), TodayRevenue: o.TodayRevenue, MonthRevenue: o.MonthRevenue, MonthCommission: o.MonthCommission, NewUsers: o.NewUsers,
+		NewUsersDaily: o.NewUsersDaily[:], TrafficDaily: o.TrafficDaily[:],
 		WaitingTickets: o.WaitingTickets, PendingCommissions: o.PendingCommissions, PendingWithdrawals: o.PendingWithdrawals,
 		UserCount: o.Users.Total, ActiveUserCount: o.Users.Active, OnlineUserCount: o.OnlineUsers, OnlineDeviceCount: o.OnlineDevices,
 		ServerCount: o.Servers, OnlineServerCount: o.OnlineServers,
