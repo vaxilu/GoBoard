@@ -48,6 +48,10 @@ func connect(from string) (*sql.DB, error) {
 		}
 		return sql.Open("sqlite", (&url.URL{Scheme: "file", Path: path, RawQuery: "mode=ro"}).String())
 	}
+	// /old.sqlite 这样的路径也是合法的连接串，表示本机的数据库
+	if !strings.Contains(from, "@") {
+		return nil, errors.New("没有找到旧面板的 SQLite 文件")
+	}
 	cfg, err := config.ParseDSN(from)
 	if err != nil {
 		// 解析错误中可能含有密码，不返回

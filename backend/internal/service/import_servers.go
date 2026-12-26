@@ -643,7 +643,8 @@ func (s *importedServer) convertShadowsocks() error {
 		return importRejection("soga 不支持 Shadowsocks 插件 " + plugin)
 	}
 	switch mode {
-	case "", "none", "plain":
+	// 部分 Xboard 节点用 0 表示没有混淆
+	case "", "0", "none", "plain":
 		c.Obfs = node.ObfsPlain
 		return nil
 	case "http":

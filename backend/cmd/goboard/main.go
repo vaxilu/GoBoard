@@ -2,7 +2,9 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -11,6 +13,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/joho/godotenv"
 
 	"goboard/internal/api"
 	"goboard/internal/config"
@@ -29,8 +33,9 @@ const usage = `用法：
                                   删除注册超过指定天数、从未登录，且没有套餐、流量、余额、订单和其他记录的用户，--yes 跳过确认
   goboard reset-subscriptions [--after ID]
                                   更换全部用户的订阅地址和 UUID，--after 只处理 ID 更大的用户，用于中断后继续
-  goboard import [--yes]          从 Xboard 或 v2board 导入数据，不加 --yes 时只检查。
-                                  用环境变量 GOBOARD_IMPORT_FROM 指定旧面板的 MySQL 连接串或 SQLite 文件
+  goboard import [--from 旧面板的数据库] [--yes]
+                                  从 Xboard 或 v2board 导入数据，先显示检查结果，确认后导入。
+                                  --from 是 SQLite 文件或 MySQL 连接串，不指定时逐项询问；--yes 跳过检查和确认
   goboard admin-path              查看后台路径
   goboard reset-admin-path        重新生成后台路径，并取消后台域名和“只允许通过用户端网址访问”
   goboard version                 查看版本`
@@ -46,6 +51,12 @@ func run(args []string) error {
 	if len(args) == 1 && args[0] == "version" {
 		fmt.Println(Version)
 		return nil
+	}
+	if len(args) > 0 {
+		if err := loadInstalledConfig(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
 	}
 	if command := maintenanceCommand(args); command != nil {
 		if err := command(); err != nil {
@@ -111,6 +122,24 @@ func run(args []string) error {
 	app.Backups.Configure(backupConfig(cfg))
 	app.TrafficQueue.Configure(cfg.AMQPURL, "goboard.traffic")
 	return serve(ctx, cfg.Listen, app)
+}
+
+// installedConfig 是安装脚本写入的配置，服务由 systemd 读取它。
+const installedConfig = "/etc/goboard/goboard.env"
+
+// loadInstalledConfig 使命令可以直接执行，不用先读取配置。已设置环境变量或没有该文件时不处理。
+func loadInstalledConfig() error {
+	if os.Getenv("GOBOARD_DSN") != "" {
+		return nil
+	}
+	if err := godotenv.Load(installedConfig); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if errors.Is(err, fs.ErrPermission) {
+			return errors.New("没有权限读取 " + installedConfig + "，请用 root 执行")
+		}
+		// 解析错误中可能含有密码，不显示
+		return errors.New(installedConfig + " 的格式不正确")
+	}
+	return nil
 }
 
 func serve(ctx context.Context, listen string, app *api.App) error {

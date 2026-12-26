@@ -14,7 +14,6 @@ import (
 	"syscall"
 
 	"goboard/internal/config"
-	"goboard/internal/legacy"
 	"goboard/internal/service"
 	"goboard/internal/store"
 )
@@ -41,8 +40,9 @@ func maintenanceCommand(args []string) func() error {
 		valid = func() bool { return *after >= 0 }
 		command = func() error { return resetSubscriptions(*after) }
 	case "import":
+		from := flags.String("from", "", "")
 		confirmed := flags.Bool("yes", false, "")
-		command = func() error { return importLegacy(*confirmed) }
+		command = func() error { return importLegacy(*from, *confirmed) }
 	default:
 		return nil
 	}
@@ -161,48 +161,18 @@ func resetSubscriptions(after int64) error {
 	})
 }
 
-// importLegacy 从 Xboard 或 v2board 导入数据，confirmed 为假时只检查。连接串含有密码，因此从环境变量读取。
-func importLegacy(confirmed bool) error {
-	from := os.Getenv("GOBOARD_IMPORT_FROM")
-	if from == "" {
-		return errors.New("请用环境变量 GOBOARD_IMPORT_FROM 指定旧面板的 MySQL 连接串或 SQLite 文件")
-	}
-	return withStore(func(ctx context.Context, s *store.Store) error {
-		settings, err := service.NewSettingsStore(ctx, s)
-		if err != nil {
-			return err
-		}
-		source, err := legacy.Open(ctx, from)
-		if err != nil {
-			return err
-		}
-		defer source.Close()
-		report, err := service.NewImporter(s, settings).Run(ctx, source, confirmed)
-		if err != nil {
-			return err
-		}
-		for _, c := range report.Counts {
-			fmt.Printf("%s：共 %d，导入 %d\n", c.Name, c.Read, c.Imported)
-		}
-		if len(report.Notes) > 0 {
-			fmt.Println("\n需要注意：")
-		}
-		for _, n := range report.Notes {
-			fmt.Printf("- %s：%d 个，如%s\n", n.Text, n.Count, strings.Join(n.Examples, "、"))
-		}
-		fmt.Println("\n不会导入：路由规则、节点证书、支付方式、系统设置、礼品卡、流量统计")
-		if confirmed {
-			fmt.Println("\n导入完成，请启动面板")
-		} else {
-			fmt.Println("\n以上是检查结果，没有写入数据。确认后加上 --yes 导入")
-		}
-		return nil
-	})
-}
-
-// confirm 要求输入用户数确认，避免误操作。ctx 结束时立即返回，不等待输入。
+// confirm 要求输入用户数确认，避免误操作。
 func confirm(ctx context.Context, in io.Reader, warning string, count int) error {
 	fmt.Printf("%s。输入用户数 %d 确认：", warning, count)
+	answer, err := readLine(ctx, in)
+	if err == nil && answer != strconv.Itoa(count) {
+		return errCanceled
+	}
+	return err
+}
+
+// readLine 读取一行，去掉首尾空格。ctx 结束时立即返回，不等待输入；没有更多输入时返回 errCanceled。
+func readLine(ctx context.Context, in io.Reader) (string, error) {
 	answer := make(chan string, 1)
 	go func() {
 		line, _ := bufio.NewReader(in).ReadString('\n')
@@ -211,15 +181,16 @@ func confirm(ctx context.Context, in io.Reader, warning string, count int) error
 	select {
 	case <-ctx.Done():
 	case line := <-answer:
-		if strings.TrimSpace(line) == strconv.Itoa(count) {
-			return nil
-		}
 		if strings.HasSuffix(line, "\n") {
-			return errCanceled
+			return strings.TrimSpace(line), nil
+		}
+		if line != "" {
+			fmt.Println()
+			return strings.TrimSpace(line), nil
 		}
 	}
 	fmt.Println()
-	return errCanceled
+	return "", errCanceled
 }
 
 var errCanceled = errors.New("已取消")
