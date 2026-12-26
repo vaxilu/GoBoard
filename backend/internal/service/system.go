@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"runtime/debug"
 	"runtime/metrics"
 	"slices"
-	"strings"
 	"time"
 
 	"goboard/internal/queue"
@@ -19,6 +17,9 @@ import (
 
 // System 汇总服务的运行状况。
 type System struct {
+	// Version 是发布的版本，由程序入口设置
+	Version string
+
 	store     *store.Store
 	jobs      *Jobs
 	scheduler *Scheduler
@@ -121,7 +122,7 @@ const (
 
 // Status 读取当前状况，每次打开页面时执行。任务统计读取整张 job 表，其中已完成的任务只保留一天；邮件只读取最近一小时。
 func (s *System) Status(ctx context.Context) (*SystemStatus, error) {
-	out := &SystemStatus{Version: s.version(), Uptime: time.Since(s.startedAt), Tasks: s.scheduler.Status(), ProcessMemory: s.memory(), Traffic: s.traffic.Status()}
+	out := &SystemStatus{Version: s.Version, Uptime: time.Since(s.startedAt), Tasks: s.scheduler.Status(), ProcessMemory: s.memory(), Traffic: s.traffic.Status()}
 	start := time.Now()
 	if err := s.store.DB.QueryRowContext(ctx, "SELECT VERSION()").Scan(&out.Database.Version); err != nil {
 		return nil, err
@@ -207,14 +208,6 @@ func (b *Backups) Status() BackupStatus {
 		out.SucceededAt = &records[i].StartedAt
 	}
 	return out
-}
-
-// version 是编译时写入的版本，由 Git 标签或提交得出，直接用 go run 启动时没有。
-func (*System) version() string {
-	if info, ok := debug.ReadBuildInfo(); ok {
-		return strings.Trim(info.Main.Version, "()")
-	}
-	return ""
 }
 
 func (*System) memory() uint64 {

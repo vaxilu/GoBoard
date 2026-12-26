@@ -273,7 +273,8 @@ const maxGiftCodes = 10_000
 
 var (
 	giftPrefixPattern = regexp.MustCompile(`^[A-Z0-9]{0,10}$`)
-	giftCodePattern   = regexp.MustCompile(`^[A-Z0-9]{16,26}$`)
+	// 生成的兑换码为 16 到 26 位，从旧面板导入的可以是 8 到 32 位
+	giftCodePattern = regexp.MustCompile(`^[A-Z0-9]{8,32}$`)
 )
 
 func (in *GenerateGiftCodesInput) normalize() (err error) {

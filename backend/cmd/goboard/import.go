@@ -87,6 +87,9 @@ func (i legacyImport) execute(ctx context.Context, commit bool) (*service.Import
 func (legacyImport) print(report *service.ImportReport) {
 	fmt.Println()
 	for _, c := range report.Counts {
+		if c.Read == 0 {
+			continue
+		}
 		fmt.Printf("%s：共 %d，导入 %d\n", c.Name, c.Read, c.Imported)
 	}
 	if len(report.Notes) > 0 {
@@ -95,7 +98,7 @@ func (legacyImport) print(report *service.ImportReport) {
 	for _, n := range report.Notes {
 		fmt.Printf("- %s：%d 个，如%s\n", n.Text, n.Count, strings.Join(n.Examples, "、"))
 	}
-	fmt.Println("\n不会导入：路由规则、节点证书、支付方式、系统设置、礼品卡、流量统计")
+	fmt.Println("\n不会导入：后台路径、节点证书、插件、旧面板自身的运行日志")
 }
 
 // legacyPrompt 询问旧面板的数据库，已输入的内容在连接失败后作为默认值。

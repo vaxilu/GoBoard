@@ -43,6 +43,7 @@ type App struct {
 	Tickets     *service.Tickets
 	Commissions *service.Commissions
 	Backups     *service.Backups
+	System      *service.System
 	TelegramBot *service.TelegramBot
 	Nodes       *service.Nodes
 	// TrafficQueue 需要先设置地址才会使用
@@ -164,11 +165,12 @@ func New(ctx context.Context, s *store.Store, jwtSecret []byte, trustedProxies [
 		Notices: notices, Knowledge: knowledge, Tickets: tickets, GiftCards: giftCards, Invites: invites, Commissions: commissions, Withdrawals: withdrawals,
 		TelegramBot: bot, Telegram: telegram,
 	}).Register(r.Group("/api/v1/user"))
+	system := service.NewSystem(s, jobs, scheduler, mailer, backups, trafficQueue)
 	(&admin.Handler{
 		Accounts: accounts, Users: users, Batches: batches, Resets: resets, Catalog: catalog, Orders: orders, Settings: settings, Stats: stats, Jobs: jobs, Logs: logs,
 		Payments: payments, Mailer: mailer, Notices: notices, Knowledge: knowledge, Tickets: tickets, Coupons: coupons, GiftCards: giftCards, Store: s, Tracker: tracker, SubscribeTemplates: templates,
 		Routes: routes, Loads: loads,
-		Backups: backups, System: service.NewSystem(s, jobs, scheduler, mailer, backups, trafficQueue),
+		Backups: backups, System: system,
 		Commissions: commissions, Withdrawals: withdrawals, TelegramBot: bot,
 	}).Register(r.Group("/api/v1/admin"))
 	(&client.Handler{Subscriptions: subscriptions, Settings: settings}).Register(r)
@@ -176,7 +178,7 @@ func New(ctx context.Context, s *store.Store, jwtSecret []byte, trustedProxies [
 	return &App{
 		Handler: r, Accounts: accounts, Settings: settings, Resets: resets, Catalog: catalog, Orders: orders, Jobs: jobs, Scheduler: scheduler,
 		Payments: payments, Mailer: mailer, Captcha: captcha, Tickets: tickets, Loads: loads, Commissions: commissions, TelegramBot: bot, Backups: backups,
-		Nodes: nodes, TrafficQueue: trafficQueue,
+		System: system, Nodes: nodes, TrafficQueue: trafficQueue,
 	}, nil
 }
 

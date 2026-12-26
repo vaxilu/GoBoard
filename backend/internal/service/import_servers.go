@@ -36,6 +36,8 @@ type importedServer struct {
 	nodeID           int64
 	sort             int64
 	upload, download int64
+	// routes 是选择的路由规则
+	routes []int64
 	// ech 表示客户端使用 ECH
 	ech bool
 	// row 是写入后的内容，没有导入时为 nil
@@ -113,24 +115,19 @@ func (r *importRun) importServers() error {
 			continue
 		}
 		count.Imported++
+		r.servers[s.key] = s.row.ID
+		// 子节点使用父节点的规则
+		if s.parent.id == 0 {
+			for _, route := range s.routes {
+				r.routes[route] = append(r.routes[route], s.row.ID)
+			}
+		}
 		if err := r.exec("UPDATE server SET sort = ?, upload = ?, download = ? WHERE id = ?", i+1, s.upload, s.download, s.row.ID); err != nil {
 			return err
 		}
 	}
 	r.report.Counts = append(r.report.Counts, count)
-	return r.noteRoutes()
-}
-
-// noteRoutes 列出旧面板的路由规则。各后端对匹配内容的解释不同，不能自动转换。
-func (r *importRun) noteRoutes() error {
-	const table = "v2_server_route"
-	if ok, err := r.source.Exists(r.ctx, table); err != nil || !ok {
-		return err
-	}
-	return r.source.Each(r.ctx, table, nil, func(row legacy.Row) error {
-		r.report.note("路由规则没有导入，请重新添加", clip(row.Text("remarks"), 64))
-		return nil
-	})
+	return nil
 }
 
 func (r *importRun) readServers() ([]*importedServer, error) {
@@ -199,10 +196,20 @@ func (r *importRun) readServer(table, kind string, row legacy.Row) *importedServ
 			s.input.GroupIDs = append(s.input.GroupIDs, id)
 		}
 	}
+	for _, column := range []string{"route_ids", "route_id"} {
+		for _, text := range row.List(column) {
+			if id, err := strconv.ParseInt(text, 10, 64); err == nil && !slices.Contains(s.routes, id) {
+				s.routes = append(s.routes, id)
+			}
+		}
+	}
+	if cert := legacySettings(row.Object("cert_config")); !slices.Contains([]string{"", "none"}, cert.text("cert_mode", "mode", "type")) {
+		r.report.note("由旧面板下发证书的节点，证书没有导入，请在节点的 soga 中设置", s.label())
+	}
 	s.readPorts(row.Text("port"), r.report)
 	s.readRates(row, r.report)
 	if len(row.List("custom_outbounds"))+len(row.List("custom_routes")) > 0 {
-		r.report.note("节点的自定义出站与路由没有导入，请在路由规则中重新添加", s.label())
+		r.report.note("节点的自定义出站与路由没有导入，格式不通用，请在代理出口与路由规则中重新添加", s.label())
 	}
 	return s
 }

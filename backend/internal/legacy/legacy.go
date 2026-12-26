@@ -191,6 +191,19 @@ func (r Row) Time(column string) *time.Time {
 	return &t
 }
 
+// WallTime 返回以日期时间保存的时间，其中没有时区，按 loc 解释。空值或格式不正确时为 nil。
+func (r Row) WallTime(column string, loc *time.Location) *time.Time {
+	v, ok := r.value(column).(time.Time)
+	if !ok {
+		var err error
+		if v, err = time.Parse(time.DateTime, r.Text(column)); err != nil {
+			return nil
+		}
+	}
+	t := time.Date(v.Year(), v.Month(), v.Day(), v.Hour(), v.Minute(), v.Second(), 0, loc).UTC()
+	return &t
+}
+
 // List 返回 JSON 数组中的各项，数字转为文字。空值或格式不正确时为 nil。
 func (r Row) List(column string) []string {
 	var items []any

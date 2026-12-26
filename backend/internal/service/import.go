@@ -1,14 +1,16 @@
 package service
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math/big"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -79,7 +81,8 @@ func (i *Importer) Run(ctx context.Context, source *legacy.Source, commit bool) 
 		run := importRun{
 			ctx: ctx, tx: tx, q: q, source: source, settings: i.settings.Get(), report: report, now: time.Now(),
 			groups: map[int64]bool{}, plans: map[int64]importedPlan{}, users: map[int64]string{}, coupons: map[int64]bool{}, orders: map[string]int64{},
-			refunds: map[int64]int64{},
+			refunds: map[int64]int64{}, payments: map[int64]string{}, servers: map[legacyServerKey]int64{}, routes: map[int64][]int64{},
+			giftTemplates: map[int64]GiftTemplateInput{}, giftBatches: map[string]int64{}, giftCodes: map[int64]int64{},
 		}
 		if err := run.all(); err != nil {
 			return err
@@ -99,6 +102,8 @@ type importedPlan struct {
 	name  string
 	group int64
 	reset ResetMethod
+	// unlimitedDevices 表示套餐不限设备数
+	unlimitedDevices bool
 }
 
 // importRun 是一次导入。各个 map 以旧面板的 ID 为键，只含已导入的数据，用于跳过引用不存在的记录。
@@ -110,6 +115,7 @@ type importRun struct {
 	settings *Settings
 	report   *ImportReport
 	now      time.Time
+	config   legacyConfig
 
 	groups map[int64]bool
 	// noGroup 是没有权限组的套餐使用的权限组，用到时才创建
@@ -124,6 +130,17 @@ type importRun struct {
 	refunds map[int64]int64
 	// overdueCommissions 是早该自动确认而没有确认佣金的订单，有则说明旧面板由管理员确认
 	overdueCommissions []string
+	// payments 的值是支付平台，servers 的值是节点主键
+	payments map[int64]string
+	servers  map[legacyServerKey]int64
+	// routes 以路由规则的 ID 为键，值为选择它的节点
+	routes   map[int64][]int64
+	received []importedReceipt
+
+	giftTemplates map[int64]GiftTemplateInput
+	giftBatches   map[string]int64
+	// giftCodes 的值是模板 ID
+	giftCodes map[int64]int64
 }
 
 func (r *importRun) all() error {
@@ -135,8 +152,12 @@ func (r *importRun) all() error {
 		return err
 	}
 	for _, step := range []func() error{
-		r.importGroups, r.importPlans, r.importServers, r.importUsers, func() error { return r.restoreAdmins(admins) }, r.importCoupons, r.importOrders,
-		r.importCommissions, r.importInviteCodes, r.openBalances, r.importTickets, r.importNotices, r.importKnowledge, r.keepManualCommission,
+		// 用户的重置时间取决于系统设置，系统设置又引用套餐
+		r.readConfig, r.importGroups, r.importPlans, r.importSettings, r.importServers, r.importRoutes, r.importUsers,
+		func() error { return r.restoreAdmins(admins) }, r.importCoupons, r.importPayments, r.importOrders, r.importTransactions, r.importResets,
+		r.importCommissions, r.importInviteCodes, r.openBalances, r.importTickets, r.importNotices, r.importKnowledge, r.importGifts,
+		r.importMailTemplates, r.importSubscribeTemplates, r.importServerStats, r.importUserStats, r.importMailLogs, r.importAdminLogs,
+		r.keepManualCommission,
 	} {
 		if err := step(); err != nil {
 			return err
@@ -149,7 +170,8 @@ func (r *importRun) all() error {
 func (r *importRun) requireEmpty() error {
 	for _, check := range []struct{ name, from string }{
 		{"用户", "user WHERE NOT is_admin"}, {"权限组", "server_group"}, {"套餐", "plan"}, {"节点", "server"}, {"优惠券", "coupon"}, {"订单", "orders"},
-		{"邀请码", "invite_code"}, {"工单", "ticket"}, {"公告", "notice"}, {"知识库文章", "knowledge"},
+		{"邀请码", "invite_code"}, {"工单", "ticket"}, {"公告", "notice"}, {"知识库文章", "knowledge"}, {"支付方式", "payment"},
+		{"路由规则", "audit_rule"}, {"礼品卡", "gift_card_template"}, {"流量统计", "stat_server"},
 	} {
 		var exists bool
 		if err := r.tx.QueryRowContext(r.ctx, "SELECT EXISTS (SELECT 1 FROM "+check.from+")").Scan(&exists); err != nil {
@@ -241,13 +263,23 @@ func (r *importRun) each(name, table string, required []string, fn func(legacy.R
 	return err
 }
 
+// optional 与 each 相同，旧面板没有这张表时跳过。
+func (r *importRun) optional(name, table string, required []string, fn func(legacy.Row) (bool, error)) error {
+	if ok, err := r.source.Exists(r.ctx, table); err != nil || !ok {
+		return err
+	}
+	return r.each(name, table, required, fn)
+}
+
 // bulkInsert 攒够一批后写入一张表，结束时要调用 flush。
 type bulkInsert struct {
 	run     *importRun
 	into    string
 	columns int
-	batch   *batch
-	bytes   int
+	// suffix 是主键重复时的更新内容，为空时重复会报错
+	suffix string
+	batch  *batch
+	bytes  int
 }
 
 // maxBulkBytes 避免很长的文字使单条语句超过数据库的上限。
@@ -277,7 +309,11 @@ func (b *bulkInsert) flush() error {
 	if b.batch.n == 0 {
 		return nil
 	}
-	err := b.run.exec("INSERT INTO "+b.into+" VALUES "+b.batch.rows(), b.batch.args...)
+	query := "INSERT INTO " + b.into + " VALUES " + b.batch.rows()
+	if b.suffix != "" {
+		query += " ON DUPLICATE KEY UPDATE " + b.suffix
+	}
+	err := b.run.exec(query, b.batch.args...)
 	b.batch, b.bytes = newBatch(0, b.columns), 0
 	return err
 }
@@ -444,7 +480,7 @@ func (r *importRun) importPlans() error {
 		if err != nil {
 			return false, err
 		}
-		if reset == ResetSystem {
+		if reset == ResetSystem && r.config == nil {
 			r.report.note("流量重置跟随系统设置的套餐，请把系统设置中的“默认流量重置方式”设为与旧面板相同", fmt.Sprintf("套餐 %d", id))
 		}
 		description := strings.ToValidUTF8(row.Text("content"), "")
@@ -468,7 +504,7 @@ func (r *importRun) importPlans() error {
 				legacyLimit(row.Optional("device_limit"), maxDeviceLimit), string(reset), prices, visible, sellable, row.Bool("renew"),
 				capacity, legacyTags(row), description, row.Int("sort"), r.time(row, "created_at"))
 		})
-		r.plans[id] = importedPlan{name, row.Int("group_id"), reset}
+		r.plans[id] = importedPlan{name, row.Int("group_id"), reset, legacyLimit(row.Optional("device_limit"), maxDeviceLimit) == nil}
 		return true, err
 	})
 }
@@ -652,8 +688,10 @@ func (r *importRun) importCoupons() error {
 			}
 		}
 		// 空数组表示不限定，不能把无法识别的限定变成不限定
+		enabled := row.Bool("show")
 		if len(periods) < len(names) || len(plans) < len(ids) {
-			return skip("限定的周期或套餐不支持")
+			enabled = false
+			r.report.note("限定的周期或套餐不支持的优惠券，已停用，请重新设置限定范围", fmt.Sprintf("优惠券 %d", id))
 		}
 		// 旧面板的 limit_use 是剩余次数
 		maxUses, used := row.Optional("limit_use"), 0
@@ -668,7 +706,7 @@ func (r *importRun) importCoupons() error {
 			name = code
 		}
 		codes[code], r.coupons[id] = true, true
-		return true, coupons.add(id, code, name, string(kind), value, row.Bool("show"), maxUses, legacyLimit(row.Optional("limit_use_with_user"), maxCouponUses),
+		return true, coupons.add(id, code, name, string(kind), value, enabled, maxUses, legacyLimit(row.Optional("limit_use_with_user"), maxCouponUses),
 			used, plans, periods, row.Time("started_at"), row.Time("ended_at"), r.time(row, "created_at"))
 	})
 	return firstError(err, coupons.flush())
@@ -707,11 +745,12 @@ const (
 	legacyCommissionInvalid
 )
 
-// importOrders 只导入已完成的订单，更换套餐的折抵与首单返佣依赖它们。
+// importOrders 导入订单。未支付的按取消处理，已付款而没有开通的由本程序开通。
 func (r *importRun) importOrders() error {
 	orders := r.insert(`orders (id, order_no, user_id, user_email, plan_id, plan_name, type, period, status, price, coupon_id, coupon_discount, user_discount,
 		surplus_amount, surplus_credit, balance_amount, total_amount, handling_amount, inviter_id, commission_status, commission_amount, commission_paid,
-		created_at, paid_at, completed_at)`)
+		created_at, paid_at, completed_at, payment_id)`)
+	sources, unopened := map[int64][]int64{}, []int64{}
 	err := r.each("订单", "v2_order", []string{"period", "status", "total_amount"}, func(row legacy.Row) (bool, error) {
 		id, userID := row.Int("id"), row.Int("user_id")
 		example := fmt.Sprintf("订单 %d", id)
@@ -723,25 +762,25 @@ func (r *importRun) importOrders() error {
 		if !ok {
 			return skip("用户不存在的订单")
 		}
+		balance := max(row.Int("balance_amount"), 0)
+		pending := row.Int("status") == legacyOrderPending
+		if pending && balance > 0 {
+			r.refunds[userID] += balance
+			r.report.note("未支付的订单，已取消并退回抵扣的余额", example)
+		}
 		period, ok := legacyPeriod(row.Text("period"))
 		if !ok {
-			if status := row.Int("status"); status == legacyOrderProcessing {
-				return skip("已付款但尚未完成的订单，请先在旧面板中处理")
+			if row.Int("status") == legacyOrderProcessing {
+				return skip("已付款但尚未完成的充值等订单，请先在旧面板中处理")
 			}
 			return skip("周期不支持的订单，如充值")
 		}
-		balance := max(row.Int("balance_amount"), 0)
 		var status billing.OrderStatus
 		switch row.Int("status") {
-		case legacyOrderPending:
-			if balance > 0 {
-				r.refunds[userID] += balance
-			}
-			return skip("未支付的订单，已退回抵扣的余额")
+		case legacyOrderPending, legacyOrderCancelled:
+			status = billing.OrderCancelled
 		case legacyOrderProcessing:
-			return skip("已付款但尚未完成的订单，请先在旧面板中处理")
-		case legacyOrderCancelled:
-			return false, nil
+			status = billing.OrderProcessing
 		case legacyOrderCompleted:
 			status = billing.OrderCompleted
 		case legacyOrderSurplused:
@@ -777,19 +816,55 @@ func (r *importRun) importOrders() error {
 		price := couponDiscount + userDiscount + surplus - credit + balance + total
 
 		commission := r.orderCommission(row, status, total, example)
-		completed := r.time(row, "created_at")
+		paid := r.time(row, "created_at")
 		for _, column := range []string{"updated_at", "paid_at"} {
 			if t := row.Time(column); t != nil {
-				completed = *t
+				paid = *t
+			}
+		}
+		handling := max(row.Int("handling_amount"), 0)
+		paidAt, completedAt := &paid, &paid
+		var paymentID *int64
+		if payment := row.Int("payment_id"); r.payments[payment] != "" {
+			paymentID = &payment
+		}
+		switch status {
+		case billing.OrderCancelled:
+			paidAt, completedAt = nil, nil
+		case billing.OrderProcessing:
+			completedAt = nil
+			unopened = append(unopened, id)
+			r.report.note("已付款但尚未开通的订单，启动面板后自动开通", example)
+		case billing.OrderPending, billing.OrderCompleted, billing.OrderSurplused:
+		}
+		if paidAt != nil && total+handling > 0 {
+			r.received = append(r.received, r.receipt(row, total+handling, paid))
+		}
+		for _, text := range row.List("surplus_order_ids") {
+			if source, err := strconv.ParseInt(text, 10, 64); err == nil && source != id {
+				sources[id] = append(sources[id], source)
 			}
 		}
 		r.orders[no] = id
 		return true, orders.add(id, no, userID, email, row.Int("plan_id"), plan.name, string(kind), string(period), string(status), price, couponID,
-			couponDiscount, userDiscount, surplus, credit, balance, total, max(row.Int("handling_amount"), 0), commission.inviter, commission.status,
-			commission.amount, commission.paid, r.time(row, "created_at"), completed, completed)
+			couponDiscount, userDiscount, surplus, credit, balance, total, handling, commission.inviter, commission.status,
+			commission.amount, commission.paid, r.time(row, "created_at"), paidAt, completedAt, paymentID)
 	})
 	if err := firstError(err, orders.flush()); err != nil {
 		return err
+	}
+	for _, id := range slices.Sorted(maps.Keys(sources)) {
+		for _, source := range sources[id] {
+			// 被折抵的订单可能没有导入
+			if err := r.exec("INSERT IGNORE INTO order_surplus (order_id, source_id) SELECT ?, id FROM orders WHERE id = ?", id, source); err != nil {
+				return err
+			}
+		}
+	}
+	for _, id := range unopened {
+		if err := r.openLater(id); err != nil {
+			return err
+		}
 	}
 	for id, amount := range r.refunds {
 		if err := r.exec("UPDATE user SET balance = balance + ? WHERE id = ?", amount, id); err != nil {
@@ -797,6 +872,17 @@ func (r *importRun) importOrders() error {
 		}
 	}
 	return nil
+}
+
+// openLater 安排在面板启动后开通订单。
+func (r *importRun) openLater(order int64) error {
+	payload, err := marshalStored(openOrderJob{OrderID: order})
+	if err != nil {
+		return err
+	}
+	return r.q.EnqueueJob(r.ctx, db.EnqueueJobParams{
+		Kind: jobOpenOrder, DedupeKey: sql.NullString{String: fmt.Sprint(order), Valid: true}, Payload: payload, RunAt: jobTime(r.now),
+	})
 }
 
 type importedCommission struct {
@@ -825,7 +911,7 @@ func (r *importRun) orderCommission(row legacy.Row, status billing.OrderStatus, 
 			out.paid = min(max(*paid, 0), out.amount)
 		}
 	// 旧面板不会给已折抵的订单自动确认佣金
-	case !known, state == legacyCommissionInvalid, state == legacyCommissionPending && status == billing.OrderSurplused:
+	case !known, status == billing.OrderCancelled, state == legacyCommissionInvalid, state == legacyCommissionPending && status == billing.OrderSurplused:
 		out.status = CommissionInvalid.column()
 	case state == legacyCommissionPending, state == legacyCommissionPaying:
 		out.status = CommissionPending.column()
@@ -833,7 +919,7 @@ func (r *importRun) orderCommission(row legacy.Row, status billing.OrderStatus, 
 			r.report.note("待发放的佣金超过实付金额的订单，佣金已减少到实付金额", example)
 		}
 		// 自动确认时，待确认的佣金满 3 天就会改变状态
-		if updated := row.Time("updated_at"); state == legacyCommissionPending && updated != nil && r.now.Sub(*updated) > commissionHold+24*time.Hour {
+		if updated := row.Time("updated_at"); state == legacyCommissionPending && status == billing.OrderCompleted && updated != nil && r.now.Sub(*updated) > commissionHold+24*time.Hour {
 			r.overdueCommissions = append(r.overdueCommissions, example)
 		}
 	default:
@@ -848,16 +934,16 @@ func (r *importRun) keepManualCommission() error {
 	if len(r.overdueCommissions) == 0 || !r.settings.Invite.CommissionAutoConfirm {
 		return nil
 	}
-	invite := r.settings.Invite
-	invite.CommissionAutoConfirm = false
-	value, err := json.Marshal(invite)
+	next, err := r.settings.clone()
 	if err != nil {
 		return err
 	}
+	next.Invite.CommissionAutoConfirm = false
+	r.settings = next
 	for _, example := range r.overdueCommissions {
 		r.report.note("佣金超过 3 天仍未确认的订单，已关闭系统设置中的“自动确认佣金”，请逐笔确认", example)
 	}
-	return r.q.SaveSetting(r.ctx, db.SaveSettingParams{Name: "invite", Value: value})
+	return r.saveSettings("invite")
 }
 
 func (r *importRun) importCommissions() error {
@@ -1039,11 +1125,15 @@ func (r *importRun) importKnowledge() error {
 		id, language := row.Int("id"), row.Text("language")
 		example := fmt.Sprintf("文章 %d", id)
 		title, body, category := clip(row.Text("title"), maxTitle), strings.ToValidUTF8(row.Text("body"), ""), clip(row.Text("category"), 64)
-		if !httpx.SupportedLanguage(language) || category == "" || normalizeArticle(&title, &body) != nil {
-			r.report.note("语言不支持，或分类、标题、内容为空的知识库文章，没有导入", example)
+		if normalizeArticle(&title, &body) != nil {
+			r.report.note("标题或内容为空的知识库文章，没有导入", example)
 			return false, nil
 		}
 		visible := row.Bool("show")
+		if !httpx.SupportedLanguage(language) || category == "" {
+			language, category, visible = "zh-CN", cmp.Or(category, "未分类"), false
+			r.report.note("语言不支持或没有分类的知识库文章，已隐藏，请选择语言和分类后再显示", example)
+		}
 		if articleBody(body).validate() != nil {
 			visible = false
 			r.report.note("受限内容标记不正确的知识库文章，已隐藏，请修改后再显示", example)

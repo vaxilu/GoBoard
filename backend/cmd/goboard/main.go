@@ -119,6 +119,7 @@ func run(args []string) error {
 			return err
 		}
 	}
+	app.System.Version = Version
 	app.Backups.Configure(backupConfig(cfg))
 	app.TrafficQueue.Configure(cfg.AMQPURL, "goboard.traffic")
 	return serve(ctx, cfg.Listen, app)
